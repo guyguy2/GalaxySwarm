@@ -535,7 +535,7 @@ class SwarmHudAndModals(
         batch.begin()
         batch.draw(sprites.shipPlayer1, cx - 28f, 706f, 56f, 56f)
         GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "GALAXY SWARM", cx, 672f, 0.65f, GameUiPalette.TEXT_PRIMARY)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "16-BIT GALAGA SPIRITUAL SUCCESSOR", cx, 626f, 0.34f, GameUiPalette.TEXT_SECONDARY)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "16-BIT ARCADE SPACE SHOOTER", cx, 626f, 0.34f, GameUiPalette.TEXT_SECONDARY)
 
         val dInk = if (selected == GameMode.DELUXE) GameUiPalette.BG_CANVAS else GameUiPalette.TEXT_PRIMARY
         val dSub = if (selected == GameMode.DELUXE) GameUiPalette.BG_CANVAS else GameUiPalette.TEXT_SECONDARY
@@ -958,7 +958,7 @@ class SwarmHudAndModals(
             GameUiPalette.ACCENT_PRIMARY,
         )
         GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "Offline-first - No data collected", cx, 465f, 0.32f, GameUiPalette.ACCENT_SUCCESS)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "16-bit tribute to Galaga & Deluxe Galaga", cx, 404f, 0.32f, GameUiPalette.TEXT_SECONDARY)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "16-bit retro formation space shooter", cx, 404f, 0.32f, GameUiPalette.TEXT_SECONDARY)
         GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "HappyPuppyApps - MIT License", cx, 366f, 0.32f, GameUiPalette.TEXT_SECONDARY)
         GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "PRIVACY POLICY", cx, privacyBtnRect.y + privacyBtnRect.h * 0.5f, 0.40f, GameUiPalette.TEXT_PRIMARY)
         GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "BACK", cx, subCloseRect.y + subCloseRect.h * 0.5f, 0.44f, GameUiPalette.BG_CANVAS)
