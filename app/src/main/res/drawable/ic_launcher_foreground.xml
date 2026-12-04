@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Starfighter Vanguard-7 emblem inside 66dp adaptive safe zone -->
+    <!-- Outer swept cyan wing blades -->
+    <path
+        android:fillColor="#22D3EE"
+        android:pathData="M54,28 L79,66 L71,72 L54,58 L37,72 L29,66 Z" />
+    <!-- Inner wing structural dark trim -->
+    <path
+        android:fillColor="#18223D"
+        android:pathData="M54,37 L69,62 L54,55 L39,62 Z" />
+    <!-- Silver fuselage -->
+    <path
+        android:fillColor="#F8FAFC"
+        android:pathData="M54,24 L60,44 L60,72 L54,67 L48,72 L48,44 Z" />
+    <!-- Cockpit canopy -->
+    <path
+        android:fillColor="#0B1020"
+        android:pathData="M54,34 L57,46 L54,51 L51,46 Z" />
+    <path
+        android:fillColor="#34D399"
+        android:pathData="M54,36 L55.8,45 L54,48.5 L52.2,45 Z" />
+    <!-- Wingtip laser cannons -->
+    <path
+        android:fillColor="#F8FAFC"
+        android:pathData="M34,47 L37,47 L37,65 L34,65 Z" />
+    <path
+        android:fillColor="#F8FAFC"
+        android:pathData="M71,47 L74,47 L74,65 L71,65 Z" />
+    <!-- Amber thruster flame -->
+    <path
+        android:fillColor="#F59E0B"
+        android:pathData="M50,70 L58,70 L54,83 Z" />
+</vector>
