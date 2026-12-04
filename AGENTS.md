@@ -1,9 +1,9 @@
-# Star Swarm - AGENTS.md
+# Galaxy Swarm - AGENTS.md
 
-Repo-specific contracts for **Star Swarm** (`/Users/guy/dev/android/games/star-swarm/`). Workspace rules in [../AGENTS.md](../AGENTS.md) and [../../AGENTS.md](../../AGENTS.md) also apply.
+Repo-specific contracts for **Galaxy Swarm** (`/Users/guy/dev/android/games/galaxy-swarm/`). Workspace rules in [../AGENTS.md](../AGENTS.md) and [../../AGENTS.md](../../AGENTS.md) also apply.
 
 ## Identity & Toolchain
-- **Package ID:** `com.happypuppy.starswarm`
+- **Package ID:** `com.happypuppy.galaxyswarm`
 - **Engine:** libGDX `1.14.2` (Kotlin, JVM 17)
 - **Gradle / AGP:** Gradle `9.9.2`, AGP `9.5.2` (built-in Kotlin; never apply `org.jetbrains.kotlin.android`), `gradle-daemon-jvm.properties` JDK 21
 - **Android SDK:** `minSdk = 26`, `compileSdk = 36`, `targetSdk = 36`

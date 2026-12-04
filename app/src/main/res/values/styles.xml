@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="StarSwarmTheme.Base" parent="@android:style/Theme.NoTitleBar">
+    <style name="GalaxySwarmTheme.Base" parent="@android:style/Theme.NoTitleBar">
         <item name="android:windowBackground">@color/space_bg</item>
         <item name="android:colorBackground">@color/space_bg</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
@@ -8,13 +8,13 @@
         <item name="android:windowLightStatusBar">false</item>
     </style>
 
-    <style name="StarSwarmTheme" parent="StarSwarmTheme.Base" />
+    <style name="GalaxySwarmTheme" parent="GalaxySwarmTheme.Base" />
 
     <!-- Android 12+ system splash theme (Jetpack core-splashscreen). -->
-    <style name="StarSwarmTheme.Starting" parent="Theme.SplashScreen">
+    <style name="GalaxySwarmTheme.Starting" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/space_bg</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash</item>
         <item name="windowSplashScreenIconBackgroundColor">@color/splash_icon_background</item>
-        <item name="postSplashScreenTheme">@style/StarSwarmTheme</item>
+        <item name="postSplashScreenTheme">@style/GalaxySwarmTheme</item>
     </style>
 </resources>

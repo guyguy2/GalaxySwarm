@@ -1,4 +1,4 @@
-# Star Swarm - 16-Bit Galaga & Deluxe Galaga Spiritual Successor Design & Implementation Plan
+# Galaxy Swarm - 16-Bit Galaga & Deluxe Galaga Spiritual Successor Design & Implementation Plan
 
 ## 1. Galaga Research Summary (1981 Arcade & 1993-1995 Amiga Deluxe Galaga)
 
@@ -18,8 +18,8 @@ Created by Norwegian developer Edgar M. Vigdal (v1.0 in 1993 through v2.6 in 199
 - **Meteor Storm & Sector Bosses:** Interspersed bonus rounds send players through high-speed **Meteor Storms** filled with destructible rocks and cash treasure crates, alongside multi-phase alien mothership bosses and rank promotions.
 - **Amiga Paula Audio Philosophy:** Crisp sampled combat sound effects paired with 4-channel MOD-style title and shop music, with effortless toggling between full soundtrack and SFX-forward combat.
 
-### 1.3 How Star Swarm Honors Both Classics
-**Star Swarm** fuses the tight, deterministic formation choreography and Dual Fighter risk/reward of 1981 *Galaga* with the addictive upgrade loop, secret drops, Meteor Storms, and 16-bit polish of Amiga *Deluxe Galaga*:
+### 1.3 How Galaxy Swarm Honors Both Classics
+**Galaxy Swarm** fuses the tight, deterministic formation choreography and Dual Fighter risk/reward of 1981 *Galaga* with the addictive upgrade loop, secret drops, Meteor Storms, and 16-bit polish of Amiga *Deluxe Galaga*:
 1. **Two Selectable Modes on the Title Screen:**
    - **`DELUXE` (Recommended Default):** Full 16-bit spiritual successor combining 40-enemy Bezier entry waves, Tractor Beam + Dual Fighter rescue, and Challenging Stages with Credit Drops, the **Space Outpost Shop**, 4 Weapon Tiers, Volley Cap upgrades, `E-X-T-R-A` letter capsules, Meteor Storm rounds, Warp capsules, Cursed Skulls, and 4 Sector Mothership Bosses.
    - **`CLASSIC ARCADE`:** Purist 1981 ruleset (no shop, no weapon drops, max 2 volleys per fighter or 4 as Dual Fighter, pure Tractor Beam + Challenging Stages + mid-dive morphing) with its own separate Classic High Score.
@@ -29,12 +29,12 @@ Created by Norwegian developer Edgar M. Vigdal (v1.0 in 1993 through v2.6 in 199
 
 ## 2. Project Identity, Recommended Decisions & Toolchain
 
-- **Title:** Star Swarm
-- **Repository Directory:** `/Users/guy/dev/android/games/star-swarm/`
-- **Package ID:** `com.happypuppy.starswarm`
+- **Title:** Galaxy Swarm
+- **Repository Directory:** `/Users/guy/dev/android/games/galaxy-swarm/`
+- **Package ID:** `com.happypuppy.galaxyswarm`
 - **Engine & Language:** libGDX `1.14.2` (Kotlin, JVM `17` target)
 - **Recommended Design & UX Decisions:**
-  1. **Play-Safe Original IP Naming:** Uses `Star Swarm`, `Vanguard-7` Starfighter, `Vespa Drones`, `Mantis Escorts`, `Scarab Commanders`, `Space Outpost Shop`, and 4 original Sector Mothership Bosses (`Dreadnought Carrier`, `Hive Queen Mantis`, `Siege Cruiser Leviathan`, `Overmind Core`) with zero Bandai Namco trademarks.
+  1. **Play-Safe Original IP Naming:** Uses `Galaxy Swarm`, `Vanguard-7` Starfighter, `Vespa Drones`, `Mantis Escorts`, `Scarab Commanders`, `Space Outpost Shop`, and 4 original Sector Mothership Bosses (`Dreadnought Carrier`, `Hive Queen Mantis`, `Siege Cruiser Leviathan`, `Overmind Core`) with zero Bandai Namco trademarks.
   2. **16-Bit Amiga/SNES Pixel Art:** Custom cohesive sprites generated on flat `#FF00FF` magenta and alpha-cut via `scripts/process_sprites.py`, paired with 4 portrait deep-space sector backdrops and a 3-layer procedural parallax starfield.
   3. **Portrait Ergonomics & Controls (`sensorPortrait`):** Defaults to **1:1 Relative Thumb Drag + Auto-Fire** in a dedicated lower thumb deck (`y = 0..124`) so the player's finger never covers the fighter (`y = 160`), with a one-tap **Classic Buttons** layout option in Settings (`LEFT` / `RIGHT` + `FIRE` + `NOVA`) plus full hardware keyboard support.
   4. **Audio Experience:** Peak-normalized 16-bit mono PCM `.wav` assets (`-0.7 dB` SFX, `-6.0 dB` music) with `16-Bit Arcade`, `Amiga Paula`, and `Off` music modes.
@@ -49,7 +49,7 @@ Created by Norwegian developer Edgar M. Vigdal (v1.0 in 1993 through v2.6 in 199
   - Dependencies: `androidx.core:core-splashscreen:1.2.0`, `com.badlogicgames.gdx:gdx:1.14.2`, `com.badlogicgames.gdx:gdx-backend-android:1.14.2`, `junit:junit:4.13.2`.
   - Workspace compliance: MIT `LICENSE` (`Copyright (c) 2026 guyguy2`), `AGENTS.md` + `CLAUDE.md -> AGENTS.md` symlink, and shared skills synced via:
     ```bash
-    bash /Users/guy/dev/android/android-hub/scripts/sync-skills.sh --repo /Users/guy/dev/android/games/star-swarm
+    bash /Users/guy/dev/android/android-hub/scripts/sync-skills.sh --repo /Users/guy/dev/android/games/galaxy-swarm
     ```
 - **Orientation, Viewport & Playfield Geometry (`540 x 960` Y-up):**
   - Orientation: `sensorPortrait`
@@ -70,7 +70,7 @@ Created by Norwegian developer Edgar M. Vigdal (v1.0 in 1993 through v2.6 in 199
 
 ## 3. Gameplay Mechanics & Pure-Kotlin Simulation (`sim/`)
 
-All simulation rules, spline paths, tractor beam states, shop economy, boss phases, scoring, and save codecs live in 100% pure Kotlin under `app/src/main/java/com/happypuppy/starswarm/sim/` with zero `android.*` or `com.badlogic.gdx.*` imports so `./gradlew :app:testDebugUnitTest` executes deterministically on the JVM in under a second.
+All simulation rules, spline paths, tractor beam states, shop economy, boss phases, scoring, and save codecs live in 100% pure Kotlin under `app/src/main/java/com/happypuppy/galaxyswarm/sim/` with zero `android.*` or `com.badlogic.gdx.*` imports so `./gradlew :app:testDebugUnitTest` executes deterministically on the JVM in under a second.
 
 ### 3.1 Fixed-Timestep Engine & Determinism (`SwarmEngine.kt`)
 - **Fixed Step:** `STEP = 1f / 60f` (`60 Hz`), `dt` clamped at `<= 0.05f`, maximum `4` substeps per render frame.
@@ -278,16 +278,16 @@ Follow `/Users/guy/dev/android/games/common_ui/STANDARDS.md`:
   1. **Audio & Feedback:** Sound Effects (`On/Off`), Music Mode (`16-Bit Arcade` / `Amiga Paula` / `Off`), Haptics (`On/Off`).
   2. **Controls & Gameplay:** Control Layout (`Drag` / `Buttons`), Auto-Fire (`On` / `Off`).
   3. **Accessibility:** Reduced Motion / Screen Shake (`Off` / `On`, OR'd with system `ANIMATOR_DURATION_SCALE == 0`).
-  4. **Data & About:** Reset High Scores (guarded by confirmation dialog with **`Cancel`** safe default) and **About Star Swarm** (`versionName (versionCode)`, Happy Puppy badge, `"Offline-first - No data collected"`, MIT License info).
+  4. **Data & About:** Reset High Scores (guarded by confirmation dialog with **`Cancel`** safe default) and **About Galaxy Swarm** (`versionName (versionCode)`, Happy Puppy badge, `"Offline-first - No data collected"`, MIT License info).
 - **Splash & Studio Intro (`StartupSplashController.kt`):**
-  - Android 12+ system splash (`#0B1020`, vector icon, `splash_branding_happy_puppy.webp`), transitioning cleanly into the `~1.1 s` tap-to-skip Happy Puppy Presents + Star Swarm emblem intro.
+  - Android 12+ system splash (`#0B1020`, vector icon, `splash_branding_happy_puppy.webp`), transitioning cleanly into the `~1.1 s` tap-to-skip Happy Puppy Presents + Galaxy Swarm emblem intro.
 
 ---
 
 ## 6. Kotlin + libGDX Architecture & Exact File Layout
 
 ```text
-/Users/guy/dev/android/games/star-swarm/
+/Users/guy/dev/android/games/galaxy-swarm/
 ├── AGENTS.md
 ├── CLAUDE.md -> AGENTS.md
 ├── LICENSE                                  # MIT License (Copyright (c) 2026 guyguy2)
@@ -314,9 +314,9 @@ Follow `/Users/guy/dev/android/games/common_ui/STANDARDS.md`:
         │   │   ├── sfx/                     # 24 peak-normalized WAV SFX
         │   │   └── sprites/                 # Backdrops, ships, enemies, bosses, drops, meteors, VFX
         │   ├── res/                         # Adaptive launcher icon + #0B1020 splash theme + strings.xml
-        │   └── java/com/happypuppy/starswarm/
+        │   └── java/com/happypuppy/galaxyswarm/
         │       ├── AndroidLauncher.kt       # Splash hold, edge-to-edge dark bars, ANIMATOR_DURATION_SCALE
-        │       ├── StarSwarmGdxGame.kt      # Thin ApplicationAdapter, ExtendViewport(540, 960), lifecycle
+        │       ├── GalaxySwarmGdxGame.kt      # Thin ApplicationAdapter, ExtendViewport(540, 960), lifecycle
         │       ├── sim/                     # 100% PURE KOTLIN (zero android.* / com.badlogic.gdx.* imports)
         │       │   ├── SwarmModels.kt       # GameMode, GamePhase, EnemyType, DropType, Event, HudState
         │       │   ├── SectorCatalog.kt     # 4 sectors, wave cadence, Loop 2+ scaling, 4 boss configs
@@ -342,7 +342,7 @@ Follow `/Users/guy/dev/android/games/common_ui/STANDARDS.md`:
         │       │   └── SwarmHudAndModals.kt # HUD, Mode Select Title, Shop, Challenge Summary, Pause, Settings, About
         │       └── data/
         │           └── GameRepository.kt    # Local Preferences (Deluxe/Classic scores, music mode, toggles)
-        └── test/java/com/happypuppy/starswarm/sim/
+        └── test/java/com/happypuppy/galaxyswarm/sim/
             ├── FighterAndTractorBeamTest.kt # Capture, diving rescue -> Dual Fighter, parked/friendly-fire, downgrade
             ├── FormationAndMorphTest.kt     # 40-ship Bezier entry, Escort 400/800/1600 combos, Dragonfly/Scorpion
             ├── DeluxeShopAndDropsTest.kt    # Shop costs/caps, E-X-T-R-A 1-UP, Cursed Skull shatter vs Mirror Jam, Warp
@@ -356,7 +356,7 @@ Follow `/Users/guy/dev/android/games/common_ui/STANDARDS.md`:
 ## 7. Phased Implementation & Verification Plan
 
 ### Phase 1: Repository Scaffold, Pure-Kotlin Simulation & JVM Tests
-1. Create `/Users/guy/dev/android/games/star-swarm/` with Gradle `9.9.2` / AGP `9.5.2` / libGDX `1.14.2` config (`targetSdk = 36`, `copyAndroidNatives`, `useLegacyPackaging = false`, `proguard-rules.pro`, `gradle-daemon-jvm.properties` JDK 21), `AGENTS.md`, `CLAUDE.md -> AGENTS.md`, MIT `LICENSE`, and sync shared skills.
+1. Create `/Users/guy/dev/android/games/galaxy-swarm/` with Gradle `9.9.2` / AGP `9.5.2` / libGDX `1.14.2` config (`targetSdk = 36`, `copyAndroidNatives`, `useLegacyPackaging = false`, `proguard-rules.pro`, `gradle-daemon-jvm.properties` JDK 21), `AGENTS.md`, `CLAUDE.md -> AGENTS.md`, MIT `LICENSE`, and sync shared skills.
 2. Implement all `sim/` modules (`SwarmModels.kt`, `SectorCatalog.kt`, `SplinePaths.kt`, `FighterController.kt`, `TractorBeamSystem.kt`, `FormationAndWaveAi.kt`, `DeluxeShopAndDrops.kt`, `SwarmSimulation.kt`, `SwarmEngine.kt`, `SwarmSaveCodec.kt`) with zero Android/libGDX imports.
 3. Write `>= 35` deterministic JVM unit tests verifying Tractor Beam capture/rescue/friendly-fire/Dual Fighter downgrade, 40-enemy Bezier formation entry & Escort combos (`400/800/1600`), mid-dive Dragonfly/Scorpion morphing, Classic vs Deluxe rulesets, Space Outpost Shop upgrades & caps, `E-X-T-R-A` 1-UP, Cursed Skull 3-hit shatter vs Mirror Jam, Challenging Stage 40/40 Perfect Bonus, Meteor Storm crates, 4 Sector Bosses + Loop 2+, corruption-safe save codec, and WCAG contrast ratios.
 
@@ -369,7 +369,7 @@ Follow `/Users/guy/dev/android/games/common_ui/STANDARDS.md`:
 ### Phase 3: Rendering, Multi-Touch Controls, Audio & Option A UI
 1. Implement `SwarmSprites.kt`, `StarfieldRenderer.kt` (cover-aspect backdrops + 3-depth parallax starfield), and `SwarmRenderer.kt` (strict painter's order, tractor beam glow, pooled particles/shots, `GL_BLEND` hygiene, zero per-frame allocations).
 2. Implement `SwarmInputController.kt` (1:1 relative thumb drag, Classic buttons toggle, pointer-isolated Nova trigger, hardware keyboard) and `SwarmAudioController.kt` (cooldown-throttled SFX, `tractor_beam_loop` lifecycle, `16-Bit Arcade` / `Amiga Paula` / `Off` music modes, haptics, `reducedMotion` screen shake).
-3. Implement `GameUiPrimitives.kt`, `StartupSplashController.kt`, `SwarmHudAndModals.kt`, `GameRepository.kt`, `StarSwarmGdxGame.kt`, and `AndroidLauncher.kt`.
+3. Implement `GameUiPrimitives.kt`, `StartupSplashController.kt`, `SwarmHudAndModals.kt`, `GameRepository.kt`, `GalaxySwarmGdxGame.kt`, and `AndroidLauncher.kt`.
 
 ### Phase 4: Full Verification Gate, `Pixel_10` Smoke Test & Local Commit
 1. Run full Gradle verification:

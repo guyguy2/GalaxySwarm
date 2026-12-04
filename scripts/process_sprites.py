@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Alpha-cut, interior cutout, 2px magenta despill, tight-crop/resize, and dark
-checkerboard contact-sheet generator for Star Swarm sprites and backdrops.
+checkerboard contact-sheet generator for Galaxy Swarm sprites and backdrops.
 """
 
 from __future__ import annotations

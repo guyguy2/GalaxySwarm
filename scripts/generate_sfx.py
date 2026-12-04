@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Deterministic 22050 Hz 16-bit mono PCM WAV synthesizer for Star Swarm.
+Deterministic 22050 Hz 16-bit mono PCM WAV synthesizer for Galaxy Swarm.
 Honors 1981 Namco Galaga analog synth sweeps & 1993-1995 Amiga Deluxe Galaga / Paula audio:
 - 24 SFX in app/src/main/assets/sfx/ peak-normalized to -0.7 dB.
 - 4 BGM tracks in app/src/main/assets/music/ peak-normalized to -6.0 dB.

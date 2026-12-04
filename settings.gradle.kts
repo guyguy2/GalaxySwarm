@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "StarSwarm"
+rootProject.name = "GalaxySwarm"
 include(":app")
