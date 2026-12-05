@@ -1,0 +1,5 @@
+Initial 1.0.0 release of Galaxy Swarm:
+- Two modes: Deluxe (Space Outpost Shop, power-up drops, Meteor Storms, 4 bosses) and Classic Arcade (purist formation rules)
+- 16-bit pixel art, synthesized SFX, and 16-Bit Arcade or Amiga Paula music modes
+- Thumb Drag + Auto-Fire or Classic Arcade Buttons, haptics, and Reduced Motion
+- 100% offline, zero ads, and zero tracking

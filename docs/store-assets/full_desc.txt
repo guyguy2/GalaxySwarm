@@ -1,0 +1,18 @@
+Galaxy Swarm brings classic 1980s formation space shooter action and 1990s Amiga-style upgrades together on Android with custom 16-bit pixel art, synthesized arcade sound effects, and responsive mobile controls.
+
+Steer your Vanguard starfighter against swooping alien formations, rescue captured ships from enemy tractor beams to fly with twin-hull firepower, and battle colossal sector motherships.
+
+TWO GAME MODES
+- Deluxe Mode (Default): Battle through multi-sector campaigns featuring Collectible Credits, E-X-T-R-A letter capsules (collect all 5 for an extra life), Cursed Skulls (dodge or shoot 3 times for a credit jackpot), Warp Capsules, Meteor Storm bonus rounds with Treasure Crates, 4 Sector Mothership Bosses, and Veteran Loop 2+.
+- Space Outpost Shop: Spend earned credits between sectors on 4 Weapon Tiers, expanded Volley Caps (2 to 8 shots), Thrusters, Energy Shields, Nova Smart Bombs, and Extra Starfighters.
+- Classic Arcade Mode: Purist 1981-style formation rules with Tractor Beam Dual Fighter rescues, Escort formation combos (400/800/1600), mid-dive Dragonfly and Scorpion morphing triads, and Challenging Stages (40/40 Perfect Bonus) tracked on a dedicated Classic High Score.
+
+BUILT FOR ANDROID
+- Flexible Touch Controls: Play with 1:1 Relative Thumb Drag + Auto-Fire in a dedicated lower thumb deck so your finger never covers your ship, or switch to Classic Arcade Buttons (< / > / FIRE) plus full hardware keyboard support.
+- Selectable Audio Modes: Choose between 16-Bit Arcade, Amiga Paula (title and shop tracks with SFX-forward waves), or Off, plus independent Sound Effects, Haptic Vibration, and Reduced Motion toggles.
+- Clean Dark-First UI: High-contrast HUD with pause, settings, local high score reset, and separate Deluxe and Classic score tracking.
+
+100% OFFLINE & AD-FREE
+Zero ads, zero accounts, zero tracking, and zero internet permission required. Your high scores and settings stay privately on your device.
+
+Source code & feedback: https://github.com/guyguy2/GalaxySwarm

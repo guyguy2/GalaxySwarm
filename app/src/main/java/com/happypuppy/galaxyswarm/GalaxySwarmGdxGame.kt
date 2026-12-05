@@ -220,6 +220,6 @@ class GalaxySwarmGdxGame(
     }
 
     companion object {
-        const val PRIVACY_POLICY_URL = "https://guyguy2.github.io/galaxy-swarm/privacy.html"
+        const val PRIVACY_POLICY_URL = "https://guyguy2.github.io/GalaxySwarm/privacy.html"
     }
 }
