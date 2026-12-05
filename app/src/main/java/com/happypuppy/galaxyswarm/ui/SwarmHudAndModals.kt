@@ -41,6 +41,7 @@ class SwarmHudAndModals(
     private val onPlayClickSfx: () -> Unit,
     private val onSaveSettings: () -> Unit,
     private val onOpenPrivacyPolicy: () -> Unit,
+    private val onRateApp: () -> Unit = {},
 ) {
     private val layout = GlyphLayout()
     private var subOverlay = SubOverlay.NONE
@@ -78,6 +79,7 @@ class SwarmHudAndModals(
 
     // ABOUT & CONFIRM_RESET
     private val privacyBtnRect = HitRect()
+    private val rateBtnRect = HitRect()
     private val confirmCancelRect = HitRect()
     private val confirmResetRect = HitRect()
 
@@ -286,6 +288,10 @@ class SwarmHudAndModals(
                     privacyBtnRect.contains(wx, wy) -> {
                         onPlayClickSfx()
                         onOpenPrivacyPolicy()
+                    }
+                    rateBtnRect.contains(wx, wy) -> {
+                        onPlayClickSfx()
+                        onRateApp()
                     }
                     subCloseRect.contains(wx, wy) -> {
                         onPlayClickSfx()
@@ -933,7 +939,8 @@ class SwarmHudAndModals(
         val pad = 24f
         val bw = modalCardRect.w - pad * 2f
 
-        privacyBtnRect.set(modalCardRect.x + pad, 272f, bw, 52f)
+        privacyBtnRect.set(modalCardRect.x + pad, 272f, 192f, 52f)
+        rateBtnRect.set(modalCardRect.x + pad + 192f + 12f, 272f, 192f, 52f)
         subCloseRect.set(modalCardRect.x + pad, 202f, bw, 54f)
 
         GameUiPrimitives.drawModalBackdropAndCard(shapes, leftX, bottomY, worldW, worldH, modalCardRect, GameUiPalette.ACCENT_PRIMARY)
@@ -941,6 +948,7 @@ class SwarmHudAndModals(
         shapes.begin(ShapeRenderer.ShapeType.Filled)
         GameUiPrimitives.drawRoundedRectFilled(shapes, cx - 150f, 446f, 300f, 38f, 18f, GameUiPalette.SURFACE_ELEVATED)
         GameUiPrimitives.drawButtonFilled(shapes, privacyBtnRect, GameUiPalette.SURFACE_ELEVATED)
+        GameUiPrimitives.drawButtonFilled(shapes, rateBtnRect, GameUiPalette.SURFACE_ELEVATED)
         GameUiPrimitives.drawButtonFilled(shapes, subCloseRect, GameUiPalette.ACCENT_PRIMARY)
         shapes.end()
 
@@ -960,7 +968,8 @@ class SwarmHudAndModals(
         GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "Offline-first - No data collected", cx, 465f, 0.32f, GameUiPalette.ACCENT_SUCCESS)
         GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "16-bit retro formation space shooter", cx, 404f, 0.32f, GameUiPalette.TEXT_SECONDARY)
         GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "HappyPuppyApps - MIT License", cx, 366f, 0.32f, GameUiPalette.TEXT_SECONDARY)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "PRIVACY POLICY", cx, privacyBtnRect.y + privacyBtnRect.h * 0.5f, 0.40f, GameUiPalette.TEXT_PRIMARY)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "PRIVACY POLICY", privacyBtnRect.x + 96f, privacyBtnRect.y + privacyBtnRect.h * 0.5f, 0.34f, GameUiPalette.TEXT_PRIMARY)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "RATE ON PLAY", rateBtnRect.x + 96f, rateBtnRect.y + rateBtnRect.h * 0.5f, 0.36f, GameUiPalette.ACCENT_WARN)
         GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "BACK", cx, subCloseRect.y + subCloseRect.h * 0.5f, 0.44f, GameUiPalette.BG_CANVAS)
         batch.end()
     }

@@ -30,6 +30,7 @@ import com.happypuppy.galaxyswarm.ui.SwarmHudAndModals
 class GalaxySwarmGdxGame(
     private val buildInfo: AppBuildInfo = AppBuildInfo(),
     private val onOpenPrivacyPolicy: () -> Unit = {},
+    private val onRateApp: () -> Unit = {},
     private val onFirstFrameRendered: () -> Unit = {},
 ) : ApplicationAdapter() {
     private lateinit var viewport: ExtendViewport
@@ -74,6 +75,7 @@ class GalaxySwarmGdxGame(
             onPlayClickSfx = { audio.playUiClick(engine.settings) },
             onSaveSettings = { repository.save(engine.toSavedState()) },
             onOpenPrivacyPolicy = onOpenPrivacyPolicy,
+            onRateApp = onRateApp,
         )
 
         inputController = SwarmInputController(
