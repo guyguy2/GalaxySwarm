@@ -1,5 +1,7 @@
 Galaxy Swarm brings classic 1980s formation space shooter action and 1990s Amiga-style upgrades together on Android with custom 16-bit pixel art, synthesized arcade sound effects, and responsive mobile controls.
 
+100% offline-first and ad-free - no ads, no accounts, and no internet required.
+
 Steer your Vanguard starfighter against swooping alien formations, rescue captured ships from enemy tractor beams to fly with twin-hull firepower, and battle colossal sector motherships.
 
 TWO GAME MODES
