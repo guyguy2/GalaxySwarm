@@ -43,6 +43,8 @@ data class HitRect(
         return this
     }
 
+    fun set(rect: UiRect): HitRect = set(rect.x, rect.y, rect.w, rect.h)
+
     fun contains(px: Float, py: Float): Boolean =
         px >= x && px <= x + w && py >= y && py <= y + h
 }
@@ -103,6 +105,12 @@ object GameUiPrimitives {
         drawRoundedRectFilled(shapes, rect.x, rect.y, rect.w, rect.h, radius, bg)
     }
 
+    /**
+     * Optical vertical centering offset for `arcade_ui.fnt` (`height=48`, cap ink rows `10..36`).
+     * Compensates for transparent top padding in the atlas cell so labels sit visually centered.
+     */
+    private const val OPTICAL_CENTER_OFFSET_PX = 5.2f
+
     fun drawCenteredText(
         batch: SpriteBatch,
         font: BitmapFont,
@@ -116,7 +124,7 @@ object GameUiPrimitives {
         font.data.setScale(scale)
         font.color = color
         layout.setText(font, text)
-        font.draw(batch, layout, centerX - layout.width * 0.5f, centerY + layout.height * 0.5f)
+        font.draw(batch, layout, centerX - layout.width * 0.5f, centerY + layout.height * 0.5f + OPTICAL_CENTER_OFFSET_PX * scale)
     }
 
     fun drawLeftText(
@@ -132,7 +140,7 @@ object GameUiPrimitives {
         font.data.setScale(scale)
         font.color = color
         layout.setText(font, text)
-        font.draw(batch, layout, x, centerY + layout.height * 0.5f)
+        font.draw(batch, layout, x, centerY + layout.height * 0.5f + OPTICAL_CENTER_OFFSET_PX * scale)
     }
 
     fun drawRightText(
@@ -148,6 +156,6 @@ object GameUiPrimitives {
         font.data.setScale(scale)
         font.color = color
         layout.setText(font, text)
-        font.draw(batch, layout, rightX - layout.width, centerY + layout.height * 0.5f)
+        font.draw(batch, layout, rightX - layout.width, centerY + layout.height * 0.5f + OPTICAL_CENTER_OFFSET_PX * scale)
     }
 }

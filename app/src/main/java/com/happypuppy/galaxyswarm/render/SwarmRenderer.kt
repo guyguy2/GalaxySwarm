@@ -20,6 +20,7 @@ import com.happypuppy.galaxyswarm.sim.SwarmSimulation
 import com.happypuppy.galaxyswarm.ui.GameUiPalette
 import com.happypuppy.galaxyswarm.ui.GameUiPrimitives
 import com.happypuppy.galaxyswarm.ui.HitRect
+import com.happypuppy.galaxyswarm.ui.SwarmUiTypography
 import kotlin.math.abs
 import kotlin.math.sin
 
@@ -33,7 +34,7 @@ class SwarmRenderer {
     val leftBtnRect = HitRect(18f, 18f, 88f, 76f)
     val rightBtnRect = HitRect(118f, 18f, 88f, 76f)
     val fireBtnRect = HitRect(426f, 16f, 92f, 84f)
-    val novaBtnRect = HitRect(450f, 114f, 72f, 64f)
+    val novaBtnRect = HitRect(442f, 114f, 80f, 64f)
 
     fun render(
         batch: SpriteBatch,
@@ -297,13 +298,13 @@ class SwarmRenderer {
                     if (sim.player.mirrorJamTimer > 0f) "MIRROR JAM ACTIVE - CONTROLS INVERTED" else "SLIDE THUMB HERE TO STEER",
                     SwarmConstants.WORLD_W * 0.5f,
                     62f,
-                    scale = 0.40f,
+                    scale = SwarmUiTypography.DECK_HINT,
                     color = if (sim.player.mirrorJamTimer > 0f) GameUiPalette.ACCENT_DANGER else GameUiPalette.TEXT_SECONDARY,
                 )
             } else {
                 GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "<", leftBtnRect.x + leftBtnRect.w * 0.5f, leftBtnRect.y + leftBtnRect.h * 0.5f, 0.72f, GameUiPalette.TEXT_PRIMARY)
                 GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, ">", rightBtnRect.x + rightBtnRect.w * 0.5f, rightBtnRect.y + rightBtnRect.h * 0.5f, 0.72f, GameUiPalette.TEXT_PRIMARY)
-                GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "FIRE", fireBtnRect.x + fireBtnRect.w * 0.5f, fireBtnRect.y + fireBtnRect.h * 0.5f, 0.48f, GameUiPalette.ACCENT_PRIMARY)
+                GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "FIRE", fireBtnRect.x + fireBtnRect.w * 0.5f, fireBtnRect.y + fireBtnRect.h * 0.5f, SwarmUiTypography.ROW_LABEL, GameUiPalette.ACCENT_PRIMARY)
             }
 
             if (sim.mode == GameMode.DELUXE && sim.player.novaBombs > 0) {
@@ -314,7 +315,7 @@ class SwarmRenderer {
                     "NOVA x${sim.player.novaBombs}",
                     novaBtnRect.x + novaBtnRect.w * 0.5f,
                     novaBtnRect.y + novaBtnRect.h * 0.5f,
-                    scale = 0.36f,
+                    scale = SwarmUiTypography.NOVA_BUTTON,
                     color = GameUiPalette.BG_CANVAS,
                 )
             }

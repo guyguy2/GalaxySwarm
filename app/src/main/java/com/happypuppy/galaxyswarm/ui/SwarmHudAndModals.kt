@@ -45,6 +45,8 @@ class SwarmHudAndModals(
 ) {
     private val layout = GlyphLayout()
     private var subOverlay = SubOverlay.NONE
+    private var cachedTopY = Float.NaN
+    private var cachedTopHud = SwarmUiLayout.topHud(SwarmConstants.WORLD_H)
 
     // Hit rects updated during render and used by handleTap
     private val pauseBtnRect = HitRect(468f, 898f, 56f, 52f)
@@ -358,9 +360,13 @@ class SwarmHudAndModals(
         worldW: Float,
         topY: Float,
     ) {
-        val barH = 72f
-        val barY = (topY - barH - 8f).coerceAtLeast(SwarmConstants.HUD_BOTTOM_Y)
-        pauseBtnRect.set(SwarmConstants.WORLD_W - 68f, barY + 10f, 52f, 52f)
+        if (topY != cachedTopY) {
+            cachedTopY = topY
+            cachedTopHud = SwarmUiLayout.topHud(topY)
+        }
+        val hud = cachedTopHud
+        val barY = hud.barY
+        pauseBtnRect.set(hud.pauseBtn)
 
         GameUiPrimitives.enableAlphaBlend()
         shapes.begin(ShapeRenderer.ShapeType.Filled)
@@ -379,23 +385,23 @@ class SwarmHudAndModals(
         shapes.end()
 
         batch.begin()
-        GameUiPrimitives.drawLeftText(batch, sprites.font, layout, "SCORE", 16f, barY + 54f, 0.34f, GameUiPalette.TEXT_SECONDARY)
-        GameUiPrimitives.drawLeftText(batch, sprites.font, layout, String.format("%07d", snap.score), 16f, barY + 32f, 0.44f, GameUiPalette.TEXT_PRIMARY)
+        GameUiPrimitives.drawLeftText(batch, sprites.font, layout, "SCORE", hud.leftX, hud.row1Y, SwarmUiTypography.HUD_LABEL, GameUiPalette.TEXT_SECONDARY)
+        GameUiPrimitives.drawLeftText(batch, sprites.font, layout, String.format("%07d", snap.score), hud.leftX, hud.row2Y, SwarmUiTypography.HUD_VALUE, GameUiPalette.TEXT_PRIMARY)
 
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "HI ${String.format("%07d", snap.highScore)}", 225f, barY + 54f, 0.34f, GameUiPalette.ACCENT_WARN)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "HI ${String.format("%07d", snap.highScore)}", hud.centerX, hud.row1Y, SwarmUiTypography.HUD_LABEL, GameUiPalette.ACCENT_WARN)
         GameUiPrimitives.drawCenteredText(
             batch,
             sprites.font,
             layout,
             "W${snap.waveNumber} L${snap.loopNumber}",
-            225f,
-            barY + 32f,
-            0.40f,
+            hud.centerX,
+            hud.row2Y,
+            SwarmUiTypography.HUD_WAVE,
             GameUiPalette.ACCENT_PRIMARY,
         )
 
         if (snap.mode == GameMode.DELUXE) {
-            GameUiPrimitives.drawRightText(batch, sprites.font, layout, "CR ${snap.credits}", 452f, barY + 54f, 0.34f, GameUiPalette.ACCENT_SUCCESS)
+            GameUiPrimitives.drawRightText(batch, sprites.font, layout, "CR ${snap.credits}", hud.rightX, hud.row1Y, SwarmUiTypography.HUD_LABEL, GameUiPalette.ACCENT_SUCCESS)
             // E-X-T-R-A indicator strip
             val letters = "EXTRA"
             for (i in 0 until 5) {
@@ -405,16 +411,16 @@ class SwarmHudAndModals(
                     sprites.font,
                     layout,
                     letters[i].toString(),
-                    342f + i * 16f,
-                    barY + 32f,
-                    0.36f,
+                    hud.extraStartX + i * hud.extraStepX,
+                    hud.row2Y,
+                    SwarmUiTypography.HUD_EXTRA_LETTER,
                     if (lit) GameUiPalette.ACCENT_WARN else Color(0.48f, 0.56f, 0.72f, 1f),
                 )
             }
-            GameUiPrimitives.drawRightText(batch, sprites.font, layout, "x${snap.lives}", 452f, barY + 32f, 0.38f, GameUiPalette.TEXT_PRIMARY)
+            GameUiPrimitives.drawRightText(batch, sprites.font, layout, "x${snap.lives}", hud.rightX, hud.row2Y, SwarmUiTypography.HUD_LIVES, GameUiPalette.TEXT_PRIMARY)
         } else {
-            GameUiPrimitives.drawRightText(batch, sprites.font, layout, "CLASSIC", 452f, barY + 54f, 0.34f, GameUiPalette.TEXT_SECONDARY)
-            GameUiPrimitives.drawRightText(batch, sprites.font, layout, "LIVES x${snap.lives}", 452f, barY + 32f, 0.38f, GameUiPalette.TEXT_PRIMARY)
+            GameUiPrimitives.drawRightText(batch, sprites.font, layout, "CLASSIC", hud.rightX, hud.row1Y, SwarmUiTypography.HUD_LABEL, GameUiPalette.TEXT_SECONDARY)
+            GameUiPrimitives.drawRightText(batch, sprites.font, layout, "LIVES x${snap.lives}", hud.rightX, hud.row2Y, SwarmUiTypography.HUD_LIVES, GameUiPalette.TEXT_PRIMARY)
         }
 
         // Active buff status strip just below HUD bar
@@ -426,7 +432,7 @@ class SwarmHudAndModals(
             if (snap.mirrorJamTimer > 0f) append("MIRROR-JAM! ")
         }.trim()
         if (buffs.isNotEmpty()) {
-            GameUiPrimitives.drawLeftText(batch, sprites.font, layout, buffs, 16f, barY - 12f, 0.32f, GameUiPalette.ACCENT_WARN)
+            GameUiPrimitives.drawLeftText(batch, sprites.font, layout, buffs, hud.leftX, hud.buffY, SwarmUiTypography.HUD_BUFF, GameUiPalette.ACCENT_WARN)
         }
         batch.end()
     }
@@ -474,9 +480,9 @@ class SwarmHudAndModals(
             val aCol = Color(GameUiPalette.ACCENT_PRIMARY.r, GameUiPalette.ACCENT_PRIMARY.g, GameUiPalette.ACCENT_PRIMARY.b, ca)
             val sCol = Color(GameUiPalette.TEXT_SECONDARY.r, GameUiPalette.TEXT_SECONDARY.g, GameUiPalette.TEXT_SECONDARY.b, ca)
 
-            GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "HAPPY PUPPY APPS PRESENTS", SwarmConstants.WORLD_W * 0.5f, 420f, 0.38f, sCol)
-            GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "GALAXY SWARM", SwarmConstants.WORLD_W * 0.5f, 265f, 0.65f, aCol)
-            GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "TAP TO SKIP", SwarmConstants.WORLD_W * 0.5f, 150f, 0.36f, pCol)
+            GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, SwarmUiLayout.Splash.PRESENTS_TEXT, SwarmConstants.WORLD_W * 0.5f, SwarmUiLayout.Splash.PRESENTS_Y, SwarmUiTypography.SUBTITLE, sCol)
+            GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, SwarmUiLayout.Splash.TITLE_TEXT, SwarmConstants.WORLD_W * 0.5f, SwarmUiLayout.Splash.TITLE_Y, SwarmUiTypography.SPLASH_TITLE, aCol)
+            GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, SwarmUiLayout.Splash.SKIP_TEXT, SwarmConstants.WORLD_W * 0.5f, SwarmUiLayout.Splash.SKIP_Y, SwarmUiTypography.BODY, pCol)
             batch.end()
 
             GameUiPrimitives.enableAlphaBlend()
@@ -499,16 +505,15 @@ class SwarmHudAndModals(
         worldW: Float,
         worldH: Float,
     ) {
-        modalCardRect.set(42f, 150f, 456f, 650f)
-        val cx = modalCardRect.x + modalCardRect.w * 0.5f
-        val pad = 24f
-        val innerW = modalCardRect.w - pad * 2f
+        val spec = SwarmUiLayout.Title
+        modalCardRect.set(spec.card)
+        val cx = spec.card.centerX
 
-        deluxeModeRect.set(modalCardRect.x + pad, 490f, innerW * 0.5f - 6f, 94f)
-        classicModeRect.set(modalCardRect.x + pad + innerW * 0.5f + 6f, 490f, innerW * 0.5f - 6f, 94f)
-        launchBtnRect.set(modalCardRect.x + pad, 336f, innerW, 60f)
-        settingsBtnRect.set(modalCardRect.x + pad, 260f, innerW * 0.5f - 6f, 54f)
-        howToPlayBtnRect.set(modalCardRect.x + pad + innerW * 0.5f + 6f, 260f, innerW * 0.5f - 6f, 54f)
+        deluxeModeRect.set(spec.deluxeCard)
+        classicModeRect.set(spec.classicCard)
+        launchBtnRect.set(spec.launchBtn)
+        settingsBtnRect.set(spec.settingsBtn)
+        howToPlayBtnRect.set(spec.howToPlayBtn)
 
         GameUiPrimitives.drawModalBackdropAndCard(shapes, leftX, bottomY, worldW, worldH, modalCardRect, GameUiPalette.ACCENT_PRIMARY)
 
@@ -539,32 +544,31 @@ class SwarmHudAndModals(
         shapes.end()
 
         batch.begin()
-        batch.draw(sprites.shipPlayer1, cx - 28f, 706f, 56f, 56f)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "GALAXY SWARM", cx, 672f, 0.65f, GameUiPalette.TEXT_PRIMARY)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "16-BIT ARCADE SPACE SHOOTER", cx, 626f, 0.34f, GameUiPalette.TEXT_SECONDARY)
+        batch.draw(sprites.shipPlayer1, cx - spec.SHIP_SIZE * 0.5f, spec.SHIP_Y, spec.SHIP_SIZE, spec.SHIP_SIZE)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.TITLE_TEXT, cx, spec.TITLE_Y, SwarmUiTypography.TITLE_HERO, GameUiPalette.TEXT_PRIMARY)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.SUBTITLE_TEXT, cx, spec.SUBTITLE_Y, SwarmUiTypography.BODY, GameUiPalette.TEXT_SECONDARY)
 
         val dInk = if (selected == GameMode.DELUXE) GameUiPalette.BG_CANVAS else GameUiPalette.TEXT_PRIMARY
         val dSub = if (selected == GameMode.DELUXE) GameUiPalette.BG_CANVAS else GameUiPalette.TEXT_SECONDARY
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "DELUXE", deluxeModeRect.x + deluxeModeRect.w * 0.5f, deluxeModeRect.y + 64f, 0.44f, dInk)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "Shop, Drops, Bosses", deluxeModeRect.x + deluxeModeRect.w * 0.5f, deluxeModeRect.y + 42f, 0.28f, dSub)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "HI ${snap.highScoreDeluxe}", deluxeModeRect.x + deluxeModeRect.w * 0.5f, deluxeModeRect.y + 20f, 0.30f, dInk)
+        val dCx = spec.deluxeCard.centerX
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.DELUXE_TITLE, dCx, deluxeModeRect.y + spec.MODE_TITLE_OFFSET_Y, SwarmUiTypography.MODE_CARD_TITLE, dInk)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.DELUXE_SUB, dCx, deluxeModeRect.y + spec.MODE_SUB_OFFSET_Y, SwarmUiTypography.CAPTION, dSub)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "HI ${snap.highScoreDeluxe}", dCx, deluxeModeRect.y + spec.MODE_HI_OFFSET_Y, SwarmUiTypography.CAPTION, dInk)
 
         val cInk = if (selected == GameMode.CLASSIC) GameUiPalette.BG_CANVAS else GameUiPalette.TEXT_PRIMARY
         val cSub = if (selected == GameMode.CLASSIC) GameUiPalette.BG_CANVAS else GameUiPalette.TEXT_SECONDARY
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "CLASSIC ARCADE", classicModeRect.x + classicModeRect.w * 0.5f, classicModeRect.y + 64f, 0.38f, cInk)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "1981 Purist Rules", classicModeRect.x + deluxeModeRect.w * 0.5f, classicModeRect.y + 42f, 0.28f, cSub)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "HI ${snap.highScoreClassic}", classicModeRect.x + classicModeRect.w * 0.5f, classicModeRect.y + 20f, 0.30f, cInk)
+        val cCx = spec.classicCard.centerX
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.CLASSIC_TITLE, cCx, classicModeRect.y + spec.MODE_TITLE_OFFSET_Y, SwarmUiTypography.MODE_CARD_TITLE, cInk)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.CLASSIC_SUB, cCx, classicModeRect.y + spec.MODE_SUB_OFFSET_Y, SwarmUiTypography.CAPTION, cSub)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "HI ${snap.highScoreClassic}", cCx, classicModeRect.y + spec.MODE_HI_OFFSET_Y, SwarmUiTypography.CAPTION, cInk)
 
-        val modeHint = if (selected == GameMode.DELUXE) {
-            "4 Weapon Tiers, Space Outpost Shop, Meteor Storms & 4 Bosses"
-        } else {
-            "Pure 1981 waves: Tractor Beam Dual Fighter & Challenging Stages"
-        }
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, modeHint, cx, 444f, 0.31f, GameUiPalette.ACCENT_WARN)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "LAUNCH SORTIE", cx, launchBtnRect.y + launchBtnRect.h * 0.5f, 0.50f, GameUiPalette.BG_CANVAS)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "SETTINGS", settingsBtnRect.x + settingsBtnRect.w * 0.5f, settingsBtnRect.y + settingsBtnRect.h * 0.5f, 0.40f, GameUiPalette.TEXT_PRIMARY)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "HOW TO PLAY", howToPlayBtnRect.x + howToPlayBtnRect.w * 0.5f, howToPlayBtnRect.y + howToPlayBtnRect.h * 0.5f, 0.38f, GameUiPalette.TEXT_PRIMARY)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "Offline-first - Zero ads - HappyPuppyApps", cx, 194f, 0.30f, GameUiPalette.TEXT_SECONDARY)
+        val modeHintLines = if (selected == GameMode.DELUXE) spec.DELUXE_HINT_LINES else spec.CLASSIC_HINT_LINES
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, modeHintLines[0], cx, spec.HINT_LINE_1_Y, SwarmUiTypography.CAPTION, GameUiPalette.ACCENT_WARN)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, modeHintLines[1], cx, spec.HINT_LINE_2_Y, SwarmUiTypography.CAPTION, GameUiPalette.ACCENT_WARN)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.LAUNCH_TEXT, cx, launchBtnRect.y + launchBtnRect.h * 0.5f, SwarmUiTypography.PRIMARY_CTA, GameUiPalette.BG_CANVAS)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.SETTINGS_TEXT, spec.settingsBtn.centerX, settingsBtnRect.y + settingsBtnRect.h * 0.5f, SwarmUiTypography.SECONDARY_CTA, GameUiPalette.TEXT_PRIMARY)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.HOW_TO_PLAY_TEXT, spec.howToPlayBtn.centerX, howToPlayBtnRect.y + howToPlayBtnRect.h * 0.5f, SwarmUiTypography.SECONDARY_CTA, GameUiPalette.TEXT_PRIMARY)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.FOOTER_TEXT, cx, spec.FOOTER_Y, SwarmUiTypography.CAPTION, GameUiPalette.TEXT_SECONDARY)
         batch.end()
     }
 
@@ -577,9 +581,10 @@ class SwarmHudAndModals(
         worldW: Float,
         worldH: Float,
     ) {
-        modalCardRect.set(44f, 180f, 452f, 590f)
-        val cx = modalCardRect.x + modalCardRect.w * 0.5f
-        subCloseRect.set(modalCardRect.x + 24f, modalCardRect.y + 24f, modalCardRect.w - 48f, 54f)
+        val spec = SwarmUiLayout.HowToPlay
+        modalCardRect.set(spec.card)
+        val cx = spec.card.centerX
+        subCloseRect.set(spec.backBtn)
 
         GameUiPrimitives.drawModalBackdropAndCard(shapes, leftX, bottomY, worldW, worldH, modalCardRect, GameUiPalette.ACCENT_PRIMARY)
         GameUiPrimitives.enableAlphaBlend()
@@ -588,33 +593,21 @@ class SwarmHudAndModals(
         shapes.end()
 
         batch.begin()
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "HOW TO PLAY", cx, 728f, 0.58f, GameUiPalette.TEXT_PRIMARY)
-        val lines = listOf(
-            "1. SLIDE & BLAST: Slide thumb in the lower deck to steer.",
-            "   Switch to Classic Buttons anytime in Settings.",
-            "2. DUAL FIGHTER RESCUE: Let a Scarab Commander beam",
-            "   your ship (with spare lives), then shoot the captor",
-            "   while it DIVES to rescue and dock Twin Fighters!",
-            "3. ESCORT COMBOS: Destroy a diving Commander with",
-            "   2 Mantis Escorts for a 1,600 pt formation bonus.",
-            "4. DELUXE DROPS & SHOP: Collect Credits, E-X-T-R-A",
-            "   letters (5 = 1UP), and upgrade weapons in the",
-            "   Space Outpost Shop every 4 waves.",
-            "5. CURSED SKULL: Dodge it or shoot it 3x for jackpot!",
-        )
-        for (i in lines.indices) {
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.TITLE_TEXT, cx, spec.TITLE_Y, SwarmUiTypography.MODAL_TITLE, GameUiPalette.TEXT_PRIMARY)
+        for (i in spec.lines.indices) {
+            val line = spec.lines[i]
             GameUiPrimitives.drawLeftText(
                 batch,
                 sprites.font,
                 layout,
-                lines[i],
-                modalCardRect.x + 24f,
-                666f - i * 34f,
-                0.31f,
-                if (i == 0 || i == 2 || i == 5 || i == 7 || i == 10) GameUiPalette.ACCENT_PRIMARY else GameUiPalette.TEXT_PRIMARY,
+                line.text,
+                spec.textLeftX,
+                line.y,
+                if (line.isHeader) SwarmUiTypography.HOW_TO_HEADER else SwarmUiTypography.BODY,
+                if (line.isHeader) GameUiPalette.ACCENT_PRIMARY else GameUiPalette.TEXT_PRIMARY,
             )
         }
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "BACK", cx, subCloseRect.y + subCloseRect.h * 0.5f, 0.44f, GameUiPalette.BG_CANVAS)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.BACK_TEXT, cx, subCloseRect.y + subCloseRect.h * 0.5f, SwarmUiTypography.PRIMARY_CTA, GameUiPalette.BG_CANVAS)
         batch.end()
     }
 
@@ -628,18 +621,17 @@ class SwarmHudAndModals(
         worldW: Float,
         worldH: Float,
     ) {
-        modalCardRect.set(36f, 110f, 468f, 730f)
-        val cx = modalCardRect.x + modalCardRect.w * 0.5f
-        val pad = 20f
-        val innerW = modalCardRect.w - pad * 2f
+        val spec = SwarmUiLayout.Shop
+        modalCardRect.set(spec.card)
+        val cx = spec.card.centerX
 
         val offers = snap.shopOffers
         for (i in offers.indices) {
             if (i < shopItemRects.size) {
-                shopItemRects[i].set(modalCardRect.x + pad, 622f - i * 74f, innerW, 64f)
+                shopItemRects[i].set(spec.itemRects[i])
             }
         }
-        shopNextRect.set(modalCardRect.x + pad, 134f, innerW, 56f)
+        shopNextRect.set(spec.nextBtn)
 
         GameUiPrimitives.drawModalBackdropAndCard(shapes, leftX, bottomY, worldW, worldH, modalCardRect, GameUiPalette.ACCENT_WARN)
         GameUiPrimitives.enableAlphaBlend()
@@ -658,15 +650,15 @@ class SwarmHudAndModals(
         shapes.end()
 
         batch.begin()
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "SPACE OUTPOST SHOP", cx, 798f, 0.52f, GameUiPalette.ACCENT_WARN)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "AVAILABLE CREDITS: ${snap.credits}", cx, 758f, 0.38f, GameUiPalette.ACCENT_SUCCESS)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.TITLE_TEXT, cx, spec.TITLE_Y, SwarmUiTypography.MODAL_TITLE, GameUiPalette.ACCENT_WARN)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "AVAILABLE CREDITS: ${snap.credits}", cx, spec.CREDITS_Y, SwarmUiTypography.SUBTITLE, GameUiPalette.ACCENT_SUCCESS)
 
         for (i in offers.indices) {
             val offer = offers[i]
             val r = shopItemRects[i]
             val titleCol = if (offer.affordable) GameUiPalette.TEXT_PRIMARY else GameUiPalette.TEXT_SECONDARY
-            GameUiPrimitives.drawLeftText(batch, sprites.font, layout, offer.title, r.x + 14f, r.y + 42f, 0.36f, titleCol)
-            GameUiPrimitives.drawLeftText(batch, sprites.font, layout, offer.subtitle, r.x + 14f, r.y + 18f, 0.28f, GameUiPalette.TEXT_SECONDARY)
+            GameUiPrimitives.drawLeftText(batch, sprites.font, layout, offer.title, r.x + spec.ITEM_INSET_X, r.y + spec.ITEM_TITLE_OFFSET_Y, SwarmUiTypography.ROW_LABEL, titleCol)
+            GameUiPrimitives.drawLeftText(batch, sprites.font, layout, offer.subtitle, r.x + spec.ITEM_INSET_X, r.y + spec.ITEM_SUB_OFFSET_Y, SwarmUiTypography.CAPTION, GameUiPalette.TEXT_SECONDARY)
 
             val priceText = if (offer.atMax) "MAX" else "${offer.cost} CR"
             val priceCol = when {
@@ -674,10 +666,10 @@ class SwarmHudAndModals(
                 offer.affordable -> GameUiPalette.ACCENT_WARN
                 else -> GameUiPalette.TEXT_SECONDARY
             }
-            GameUiPrimitives.drawRightText(batch, sprites.font, layout, priceText, r.x + r.w - 14f, r.y + 32f, 0.38f, priceCol)
+            GameUiPrimitives.drawRightText(batch, sprites.font, layout, priceText, r.x + r.w - spec.ITEM_INSET_X, r.y + spec.ITEM_PRICE_OFFSET_Y, SwarmUiTypography.ROW_LABEL, priceCol)
         }
 
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "NEXT SECTOR", cx, shopNextRect.y + shopNextRect.h * 0.5f, 0.46f, GameUiPalette.BG_CANVAS)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.NEXT_TEXT, cx, shopNextRect.y + shopNextRect.h * 0.5f, SwarmUiTypography.PRIMARY_CTA, GameUiPalette.BG_CANVAS)
         batch.end()
     }
 
@@ -691,14 +683,13 @@ class SwarmHudAndModals(
         worldW: Float,
         worldH: Float,
     ) {
-        modalCardRect.set(60f, 260f, 420f, 420f)
-        val cx = modalCardRect.x + modalCardRect.w * 0.5f
-        val pad = 24f
-        val bw = modalCardRect.w - pad * 2f
+        val spec = SwarmUiLayout.Pause
+        modalCardRect.set(spec.card)
+        val cx = spec.card.centerX
 
-        primaryCtaRect.set(modalCardRect.x + pad, 466f, bw, 56f)
-        secondaryCtaRect.set(modalCardRect.x + pad, 392f, bw, 54f)
-        tertiaryCtaRect.set(modalCardRect.x + pad, 318f, bw, 54f)
+        primaryCtaRect.set(spec.resumeBtn)
+        secondaryCtaRect.set(spec.settingsBtn)
+        tertiaryCtaRect.set(spec.menuBtn)
 
         GameUiPrimitives.drawModalBackdropAndCard(shapes, leftX, bottomY, worldW, worldH, modalCardRect, GameUiPalette.ACCENT_PRIMARY)
         GameUiPrimitives.enableAlphaBlend()
@@ -709,11 +700,11 @@ class SwarmHudAndModals(
         shapes.end()
 
         batch.begin()
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "GAME PAUSED", cx, 628f, 0.58f, GameUiPalette.TEXT_PRIMARY)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "Wave ${snap.waveNumber} - Score ${snap.score}", cx, 570f, 0.36f, GameUiPalette.TEXT_SECONDARY)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "RESUME SORTIE", cx, primaryCtaRect.y + primaryCtaRect.h * 0.5f, 0.46f, GameUiPalette.BG_CANVAS)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "SETTINGS", cx, secondaryCtaRect.y + secondaryCtaRect.h * 0.5f, 0.44f, GameUiPalette.TEXT_PRIMARY)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "MAIN MENU", cx, tertiaryCtaRect.y + tertiaryCtaRect.h * 0.5f, 0.44f, GameUiPalette.ACCENT_DANGER)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.TITLE_TEXT, cx, spec.TITLE_Y, SwarmUiTypography.MODAL_TITLE, GameUiPalette.TEXT_PRIMARY)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "Wave ${snap.waveNumber} - Score ${snap.score}", cx, spec.SUBTITLE_Y, SwarmUiTypography.SUBTITLE, GameUiPalette.TEXT_SECONDARY)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.RESUME_TEXT, cx, primaryCtaRect.y + primaryCtaRect.h * 0.5f, SwarmUiTypography.PRIMARY_CTA, GameUiPalette.BG_CANVAS)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.SETTINGS_TEXT, cx, secondaryCtaRect.y + secondaryCtaRect.h * 0.5f, SwarmUiTypography.SECONDARY_CTA, GameUiPalette.TEXT_PRIMARY)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.MENU_TEXT, cx, tertiaryCtaRect.y + tertiaryCtaRect.h * 0.5f, SwarmUiTypography.SECONDARY_CTA, GameUiPalette.ACCENT_DANGER)
         batch.end()
     }
 
@@ -727,9 +718,10 @@ class SwarmHudAndModals(
         worldW: Float,
         worldH: Float,
     ) {
-        modalCardRect.set(60f, 270f, 420f, 390f)
-        val cx = modalCardRect.x + modalCardRect.w * 0.5f
-        primaryCtaRect.set(modalCardRect.x + 24f, 304f, modalCardRect.w - 48f, 56f)
+        val spec = SwarmUiLayout.Summary
+        modalCardRect.set(spec.card)
+        val cx = spec.card.centerX
+        primaryCtaRect.set(spec.continueBtn)
 
         val sum = snap.challengeSummary
         GameUiPrimitives.drawModalBackdropAndCard(shapes, leftX, bottomY, worldW, worldH, modalCardRect, GameUiPalette.ACCENT_SUCCESS)
@@ -739,19 +731,19 @@ class SwarmHudAndModals(
         shapes.end()
 
         batch.begin()
-        val title = if (sum?.isMeteorStorm == true) "METEOR STORM CLEAR" else "CHALLENGING STAGE"
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, title, cx, 608f, 0.48f, GameUiPalette.ACCENT_PRIMARY)
+        val title = if (sum?.isMeteorStorm == true) spec.METEOR_TITLE else spec.CHALLENGE_TITLE
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, title, cx, spec.TITLE_Y, SwarmUiTypography.MODAL_TITLE, GameUiPalette.ACCENT_PRIMARY)
         if (sum != null) {
             if (sum.isMeteorStorm) {
-                GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "Rocks & Crates Blasted: ${sum.hits}", cx, 534f, 0.38f, GameUiPalette.TEXT_PRIMARY)
-                GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "Treasure Crates: ${sum.cratesBroken} (+${sum.creditsEarned} CR)", cx, 490f, 0.36f, GameUiPalette.ACCENT_WARN)
+                GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "Rocks & Crates Blasted: ${sum.hits}", cx, spec.LINE_1_Y, SwarmUiTypography.SUBTITLE, GameUiPalette.TEXT_PRIMARY)
+                GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "Treasure Crates: ${sum.cratesBroken} (+${sum.creditsEarned} CR)", cx, spec.LINE_2_Y, SwarmUiTypography.SUBTITLE, GameUiPalette.ACCENT_WARN)
             } else {
-                GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "NUMBER OF HITS: ${sum.hits} / ${sum.totalTargets}", cx, 534f, 0.40f, GameUiPalette.TEXT_PRIMARY)
+                GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "NUMBER OF HITS: ${sum.hits} / ${sum.totalTargets}", cx, spec.LINE_1_Y, SwarmUiTypography.SUBTITLE, GameUiPalette.TEXT_PRIMARY)
                 val bonusLabel = if (sum.isPerfect) "PERFECT 40/40! +10,000 BONUS" else "BONUS: +${sum.bonusPoints} PTS"
-                GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, bonusLabel, cx, 488f, 0.38f, if (sum.isPerfect) GameUiPalette.ACCENT_WARN else GameUiPalette.ACCENT_SUCCESS)
+                GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, bonusLabel, cx, spec.LINE_2_Y, SwarmUiTypography.SUBTITLE, if (sum.isPerfect) GameUiPalette.ACCENT_WARN else GameUiPalette.ACCENT_SUCCESS)
             }
         }
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "CONTINUE", cx, primaryCtaRect.y + primaryCtaRect.h * 0.5f, 0.46f, GameUiPalette.BG_CANVAS)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.CONTINUE_TEXT, cx, primaryCtaRect.y + primaryCtaRect.h * 0.5f, SwarmUiTypography.PRIMARY_CTA, GameUiPalette.BG_CANVAS)
         batch.end()
     }
 
@@ -765,9 +757,10 @@ class SwarmHudAndModals(
         worldW: Float,
         worldH: Float,
     ) {
-        modalCardRect.set(60f, 290f, 420f, 350f)
-        val cx = modalCardRect.x + modalCardRect.w * 0.5f
-        primaryCtaRect.set(modalCardRect.x + 24f, 322f, modalCardRect.w - 48f, 56f)
+        val spec = SwarmUiLayout.SectorClear
+        modalCardRect.set(spec.card)
+        val cx = spec.card.centerX
+        primaryCtaRect.set(spec.nextBtn)
 
         GameUiPrimitives.drawModalBackdropAndCard(shapes, leftX, bottomY, worldW, worldH, modalCardRect, GameUiPalette.ACCENT_SUCCESS)
         GameUiPrimitives.enableAlphaBlend()
@@ -776,10 +769,10 @@ class SwarmHudAndModals(
         shapes.end()
 
         batch.begin()
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "SECTOR CLEARED!", cx, 588f, 0.56f, GameUiPalette.ACCENT_SUCCESS)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, snap.sectorName, cx, 534f, 0.40f, GameUiPalette.TEXT_PRIMARY)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "SCORE: ${snap.score}", cx, 480f, 0.42f, GameUiPalette.ACCENT_WARN)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "NEXT SECTOR", cx, primaryCtaRect.y + primaryCtaRect.h * 0.5f, 0.46f, GameUiPalette.BG_CANVAS)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.TITLE_TEXT, cx, spec.TITLE_Y, SwarmUiTypography.MODAL_TITLE, GameUiPalette.ACCENT_SUCCESS)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, snap.sectorName, cx, spec.SECTOR_Y, SwarmUiTypography.STAT_HIGHLIGHT, GameUiPalette.TEXT_PRIMARY)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "SCORE: ${snap.score}", cx, spec.SCORE_Y, SwarmUiTypography.STAT_HIGHLIGHT, GameUiPalette.ACCENT_WARN)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.NEXT_TEXT, cx, primaryCtaRect.y + primaryCtaRect.h * 0.5f, SwarmUiTypography.PRIMARY_CTA, GameUiPalette.BG_CANVAS)
         batch.end()
     }
 
@@ -793,13 +786,12 @@ class SwarmHudAndModals(
         worldW: Float,
         worldH: Float,
     ) {
-        modalCardRect.set(60f, 240f, 420f, 440f)
-        val cx = modalCardRect.x + modalCardRect.w * 0.5f
-        val pad = 24f
-        val bw = modalCardRect.w - pad * 2f
+        val spec = SwarmUiLayout.GameOver
+        modalCardRect.set(spec.card)
+        val cx = spec.card.centerX
 
-        primaryCtaRect.set(modalCardRect.x + pad, 358f, bw, 58f)
-        secondaryCtaRect.set(modalCardRect.x + pad, 282f, bw, 54f)
+        primaryCtaRect.set(spec.playAgainBtn)
+        secondaryCtaRect.set(spec.modeSelectBtn)
 
         GameUiPrimitives.drawModalBackdropAndCard(shapes, leftX, bottomY, worldW, worldH, modalCardRect, GameUiPalette.ACCENT_DANGER)
         GameUiPrimitives.enableAlphaBlend()
@@ -809,14 +801,14 @@ class SwarmHudAndModals(
         shapes.end()
 
         batch.begin()
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "GAME OVER", cx, 624f, 0.62f, GameUiPalette.ACCENT_DANGER)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.TITLE_TEXT, cx, spec.TITLE_Y, SwarmUiTypography.SPLASH_TITLE, GameUiPalette.ACCENT_DANGER)
         if (snap.isNewBest) {
-            GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "NEW BEST SCORE!", cx, 574f, 0.40f, GameUiPalette.ACCENT_SUCCESS)
+            GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.NEW_BEST_TEXT, cx, spec.NEW_BEST_Y, SwarmUiTypography.SUBTITLE, GameUiPalette.ACCENT_SUCCESS)
         }
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "FINAL SCORE: ${snap.score}", cx, 520f, 0.44f, GameUiPalette.TEXT_PRIMARY)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "HIGH SCORE: ${snap.highScore} (Wave ${snap.waveNumber})", cx, 476f, 0.34f, GameUiPalette.TEXT_SECONDARY)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "PLAY AGAIN", cx, primaryCtaRect.y + primaryCtaRect.h * 0.5f, 0.46f, GameUiPalette.BG_CANVAS)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "MODE SELECT", cx, secondaryCtaRect.y + secondaryCtaRect.h * 0.5f, 0.42f, GameUiPalette.TEXT_PRIMARY)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "FINAL SCORE: ${snap.score}", cx, spec.FINAL_SCORE_Y, SwarmUiTypography.STAT_HIGHLIGHT, GameUiPalette.TEXT_PRIMARY)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "HIGH SCORE: ${snap.highScore} (Wave ${snap.waveNumber})", cx, spec.HIGH_SCORE_Y, SwarmUiTypography.BODY, GameUiPalette.TEXT_SECONDARY)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.PLAY_AGAIN_TEXT, cx, primaryCtaRect.y + primaryCtaRect.h * 0.5f, SwarmUiTypography.PRIMARY_CTA, GameUiPalette.BG_CANVAS)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.MODE_SELECT_TEXT, cx, secondaryCtaRect.y + secondaryCtaRect.h * 0.5f, SwarmUiTypography.SECONDARY_CTA, GameUiPalette.TEXT_PRIMARY)
         batch.end()
     }
 
@@ -829,10 +821,9 @@ class SwarmHudAndModals(
         worldW: Float,
         worldH: Float,
     ) {
-        modalCardRect.set(36f, 96f, 468f, 756f)
-        val cx = modalCardRect.x + modalCardRect.w * 0.5f
-        val pad = 20f
-        val rw = modalCardRect.w - pad * 2f
+        val spec = SwarmUiLayout.Settings
+        modalCardRect.set(spec.card)
+        val cx = spec.card.centerX
 
         val rowRects = listOf(
             sfxRowRect,
@@ -845,9 +836,9 @@ class SwarmHudAndModals(
             aboutRowRect,
         )
         for (i in rowRects.indices) {
-            rowRects[i].set(modalCardRect.x + pad, 694f - i * 64f, rw, 54f)
+            rowRects[i].set(spec.rowRects[i])
         }
-        subCloseRect.set(modalCardRect.x + pad, 120f, rw, 54f)
+        subCloseRect.set(spec.doneBtn)
 
         GameUiPrimitives.drawModalBackdropAndCard(shapes, leftX, bottomY, worldW, worldH, modalCardRect, GameUiPalette.ACCENT_PRIMARY)
         GameUiPrimitives.enableAlphaBlend()
@@ -878,7 +869,7 @@ class SwarmHudAndModals(
         )
 
         batch.begin()
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "SETTINGS", cx, 804f, 0.56f, GameUiPalette.TEXT_PRIMARY)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.TITLE_TEXT, cx, spec.TITLE_Y, SwarmUiTypography.MODAL_TITLE, GameUiPalette.TEXT_PRIMARY)
         for ((r, label, value) in rows) {
             val isDanger = r === resetScoresRowRect
             val valColor = when {
@@ -886,10 +877,10 @@ class SwarmHudAndModals(
                 value == "OFF" -> GameUiPalette.TEXT_SECONDARY
                 else -> GameUiPalette.ACCENT_PRIMARY
             }
-            GameUiPrimitives.drawLeftText(batch, sprites.font, layout, label, r.x + 14f, r.y + r.h * 0.5f, 0.36f, GameUiPalette.TEXT_PRIMARY)
-            GameUiPrimitives.drawRightText(batch, sprites.font, layout, value, r.x + r.w - 14f, r.y + r.h * 0.5f, 0.36f, valColor)
+            GameUiPrimitives.drawLeftText(batch, sprites.font, layout, label, r.x + spec.ROW_INSET_X, r.y + r.h * 0.5f, SwarmUiTypography.ROW_LABEL, GameUiPalette.TEXT_PRIMARY)
+            GameUiPrimitives.drawRightText(batch, sprites.font, layout, value, r.x + r.w - spec.ROW_INSET_X, r.y + r.h * 0.5f, SwarmUiTypography.ROW_LABEL, valColor)
         }
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "DONE", cx, subCloseRect.y + subCloseRect.h * 0.5f, 0.46f, GameUiPalette.BG_CANVAS)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.DONE_TEXT, cx, subCloseRect.y + subCloseRect.h * 0.5f, SwarmUiTypography.PRIMARY_CTA, GameUiPalette.BG_CANVAS)
         batch.end()
     }
 
@@ -902,13 +893,12 @@ class SwarmHudAndModals(
         worldW: Float,
         worldH: Float,
     ) {
-        modalCardRect.set(60f, 320f, 420f, 300f)
-        val cx = modalCardRect.x + modalCardRect.w * 0.5f
-        val pad = 24f
-        val hw = (modalCardRect.w - pad * 2f - 12f) * 0.5f
+        val spec = SwarmUiLayout.ConfirmReset
+        modalCardRect.set(spec.card)
+        val cx = spec.card.centerX
 
-        confirmCancelRect.set(modalCardRect.x + pad, 352f, hw, 56f)
-        confirmResetRect.set(modalCardRect.x + pad + hw + 12f, 352f, hw, 56f)
+        confirmCancelRect.set(spec.cancelBtn)
+        confirmResetRect.set(spec.resetBtn)
 
         GameUiPrimitives.drawModalBackdropAndCard(shapes, leftX, bottomY, worldW, worldH, modalCardRect, GameUiPalette.ACCENT_DANGER)
         GameUiPrimitives.enableAlphaBlend()
@@ -918,10 +908,10 @@ class SwarmHudAndModals(
         shapes.end()
 
         batch.begin()
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "RESET HIGH SCORES?", cx, 562f, 0.46f, GameUiPalette.ACCENT_DANGER)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "Clears Deluxe & Classic best scores.", cx, 494f, 0.34f, GameUiPalette.TEXT_PRIMARY)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "CANCEL", confirmCancelRect.x + hw * 0.5f, confirmCancelRect.y + 28f, 0.42f, GameUiPalette.BG_CANVAS)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "RESET", confirmResetRect.x + hw * 0.5f, confirmResetRect.y + 28f, 0.42f, GameUiPalette.ACCENT_DANGER)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.TITLE_TEXT, cx, spec.TITLE_Y, SwarmUiTypography.CONFIRM_TITLE, GameUiPalette.ACCENT_DANGER)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.BODY_TEXT, cx, spec.BODY_Y, SwarmUiTypography.BODY, GameUiPalette.TEXT_PRIMARY)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.CANCEL_TEXT, spec.cancelBtn.centerX, spec.cancelBtn.centerY, SwarmUiTypography.CONFIRM_CTA, GameUiPalette.BG_CANVAS)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.RESET_TEXT, spec.resetBtn.centerX, spec.resetBtn.centerY, SwarmUiTypography.CONFIRM_CTA, GameUiPalette.ACCENT_DANGER)
         batch.end()
     }
 
@@ -934,43 +924,50 @@ class SwarmHudAndModals(
         worldW: Float,
         worldH: Float,
     ) {
-        modalCardRect.set(48f, 170f, 444f, 610f)
-        val cx = modalCardRect.x + modalCardRect.w * 0.5f
-        val pad = 24f
-        val bw = modalCardRect.w - pad * 2f
+        val spec = SwarmUiLayout.About
+        modalCardRect.set(spec.card)
+        val cx = spec.card.centerX
 
-        privacyBtnRect.set(modalCardRect.x + pad, 272f, 192f, 52f)
-        rateBtnRect.set(modalCardRect.x + pad + 192f + 12f, 272f, 192f, 52f)
-        subCloseRect.set(modalCardRect.x + pad, 202f, bw, 54f)
+        privacyBtnRect.set(spec.privacyBtn)
+        rateBtnRect.set(spec.rateBtn)
+        subCloseRect.set(spec.backBtn)
 
         GameUiPrimitives.drawModalBackdropAndCard(shapes, leftX, bottomY, worldW, worldH, modalCardRect, GameUiPalette.ACCENT_PRIMARY)
         GameUiPrimitives.enableAlphaBlend()
         shapes.begin(ShapeRenderer.ShapeType.Filled)
-        GameUiPrimitives.drawRoundedRectFilled(shapes, cx - 160f, 446f, 320f, 38f, 19f, GameUiPalette.SURFACE_ELEVATED)
+        GameUiPrimitives.drawRoundedRectFilled(
+            shapes,
+            spec.trustPill.x,
+            spec.trustPill.y,
+            spec.trustPill.w,
+            spec.trustPill.h,
+            spec.trustPill.h * 0.5f,
+            GameUiPalette.SURFACE_ELEVATED,
+        )
         GameUiPrimitives.drawButtonFilled(shapes, privacyBtnRect, GameUiPalette.SURFACE_ELEVATED)
         GameUiPrimitives.drawButtonFilled(shapes, rateBtnRect, GameUiPalette.SURFACE_ELEVATED)
         GameUiPrimitives.drawButtonFilled(shapes, subCloseRect, GameUiPalette.ACCENT_PRIMARY)
         shapes.end()
 
         batch.begin()
-        batch.draw(sprites.happyPuppyLogo, cx - 64f, 594f, 128f, 128f)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "GALAXY SWARM", cx, 558f, 0.55f, GameUiPalette.TEXT_PRIMARY)
+        batch.draw(sprites.happyPuppyLogo, spec.logoRect.x, spec.logoRect.y, spec.logoRect.w, spec.logoRect.h)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.APP_NAME_TEXT, cx, spec.APP_NAME_Y, SwarmUiTypography.ABOUT_APP_NAME, GameUiPalette.TEXT_PRIMARY)
         GameUiPrimitives.drawCenteredText(
             batch,
             sprites.font,
             layout,
             "Version ${buildInfo.versionName} (${buildInfo.versionCode})",
             cx,
-            514f,
-            0.36f,
+            spec.VERSION_Y,
+            SwarmUiTypography.SUBTITLE,
             GameUiPalette.ACCENT_PRIMARY,
         )
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "Offline - Ad-free - No data collected", cx, 465f, 0.32f, GameUiPalette.ACCENT_SUCCESS)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "16-bit retro formation space shooter", cx, 404f, 0.32f, GameUiPalette.TEXT_SECONDARY)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "Happy Puppy Apps - MIT License", cx, 366f, 0.32f, GameUiPalette.TEXT_SECONDARY)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "PRIVACY POLICY", privacyBtnRect.x + 96f, privacyBtnRect.y + privacyBtnRect.h * 0.5f, 0.34f, GameUiPalette.TEXT_PRIMARY)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "RATE ON PLAY", rateBtnRect.x + 96f, rateBtnRect.y + rateBtnRect.h * 0.5f, 0.36f, GameUiPalette.ACCENT_WARN)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "BACK", cx, subCloseRect.y + subCloseRect.h * 0.5f, 0.44f, GameUiPalette.BG_CANVAS)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.TRUST_TEXT, cx, spec.trustPill.centerY, SwarmUiTypography.ABOUT_TRUST, GameUiPalette.ACCENT_SUCCESS)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.BODY_1_TEXT, cx, spec.BODY_1_Y, SwarmUiTypography.BODY, GameUiPalette.TEXT_SECONDARY)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.BODY_2_TEXT, cx, spec.BODY_2_Y, SwarmUiTypography.BODY, GameUiPalette.TEXT_SECONDARY)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.PRIVACY_TEXT, spec.privacyBtn.centerX, spec.privacyBtn.centerY, SwarmUiTypography.SECONDARY_CTA, GameUiPalette.TEXT_PRIMARY)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.RATE_TEXT, spec.rateBtn.centerX, spec.rateBtn.centerY, SwarmUiTypography.SECONDARY_CTA, GameUiPalette.ACCENT_WARN)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.BACK_TEXT, cx, spec.backBtn.centerY, SwarmUiTypography.PRIMARY_CTA, GameUiPalette.BG_CANVAS)
         batch.end()
     }
 }
