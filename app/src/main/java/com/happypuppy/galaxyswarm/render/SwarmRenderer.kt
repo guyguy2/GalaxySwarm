@@ -20,6 +20,7 @@ import com.happypuppy.galaxyswarm.sim.SwarmSimulation
 import com.happypuppy.galaxyswarm.ui.GameUiPalette
 import com.happypuppy.galaxyswarm.ui.GameUiPrimitives
 import com.happypuppy.galaxyswarm.ui.HitRect
+import com.happypuppy.galaxyswarm.ui.SwarmUiIcons
 import com.happypuppy.galaxyswarm.ui.SwarmUiTypography
 import kotlin.math.abs
 import kotlin.math.sin
@@ -135,6 +136,9 @@ class SwarmRenderer {
                 GameUiPrimitives.drawRoundedRectFilled(shapes, leftBtnRect.x, leftBtnRect.y, leftBtnRect.w, leftBtnRect.h, 12f, Color(0.094f, 0.133f, 0.239f, 0.86f))
                 GameUiPrimitives.drawRoundedRectFilled(shapes, rightBtnRect.x, rightBtnRect.y, rightBtnRect.w, rightBtnRect.h, 12f, Color(0.094f, 0.133f, 0.239f, 0.86f))
                 GameUiPrimitives.drawRoundedRectFilled(shapes, fireBtnRect.x, fireBtnRect.y, fireBtnRect.w, fireBtnRect.h, 18f, Color(0.13f, 0.83f, 0.93f, 0.24f))
+                SwarmUiIcons.drawLeftArrowIcon(shapes, leftBtnRect.x + leftBtnRect.w * 0.5f, leftBtnRect.y + leftBtnRect.h * 0.5f, GameUiPalette.TEXT_PRIMARY, scale = 1.45f)
+                SwarmUiIcons.drawRightArrowIcon(shapes, rightBtnRect.x + rightBtnRect.w * 0.5f, rightBtnRect.y + rightBtnRect.h * 0.5f, GameUiPalette.TEXT_PRIMARY, scale = 1.45f)
+                SwarmUiIcons.drawFireReticleIcon(shapes, fireBtnRect.x + fireBtnRect.w * 0.5f, fireBtnRect.y + fireBtnRect.h * 0.5f, GameUiPalette.ACCENT_PRIMARY, GameUiPalette.ACCENT_WARN, scale = 1.32f)
             }
 
             if (sim.mode == GameMode.DELUXE && sim.player.novaBombs > 0) {
@@ -146,6 +150,14 @@ class SwarmRenderer {
                     novaBtnRect.h,
                     14f,
                     Color(0.96f, 0.62f, 0.04f, 0.88f),
+                )
+                SwarmUiIcons.drawNovaStarburstIcon(
+                    shapes,
+                    novaBtnRect.x + 24f,
+                    novaBtnRect.y + novaBtnRect.h * 0.5f,
+                    GameUiPalette.BG_CANVAS,
+                    GameUiPalette.ACCENT_WARN,
+                    scale = 1.05f,
                 )
             }
         }
@@ -301,10 +313,6 @@ class SwarmRenderer {
                     scale = SwarmUiTypography.DECK_HINT,
                     color = if (sim.player.mirrorJamTimer > 0f) GameUiPalette.ACCENT_DANGER else GameUiPalette.TEXT_SECONDARY,
                 )
-            } else {
-                GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "<", leftBtnRect.x + leftBtnRect.w * 0.5f, leftBtnRect.y + leftBtnRect.h * 0.5f, 0.72f, GameUiPalette.TEXT_PRIMARY)
-                GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, ">", rightBtnRect.x + rightBtnRect.w * 0.5f, rightBtnRect.y + rightBtnRect.h * 0.5f, 0.72f, GameUiPalette.TEXT_PRIMARY)
-                GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "FIRE", fireBtnRect.x + fireBtnRect.w * 0.5f, fireBtnRect.y + fireBtnRect.h * 0.5f, SwarmUiTypography.ROW_LABEL, GameUiPalette.ACCENT_PRIMARY)
             }
 
             if (sim.mode == GameMode.DELUXE && sim.player.novaBombs > 0) {
@@ -312,10 +320,10 @@ class SwarmRenderer {
                     batch,
                     sprites.font,
                     layout,
-                    "NOVA x${sim.player.novaBombs}",
-                    novaBtnRect.x + novaBtnRect.w * 0.5f,
+                    "x${sim.player.novaBombs}",
+                    novaBtnRect.x + 56f,
                     novaBtnRect.y + novaBtnRect.h * 0.5f,
-                    scale = SwarmUiTypography.NOVA_BUTTON,
+                    scale = SwarmUiTypography.ROW_LABEL,
                     color = GameUiPalette.BG_CANVAS,
                 )
             }

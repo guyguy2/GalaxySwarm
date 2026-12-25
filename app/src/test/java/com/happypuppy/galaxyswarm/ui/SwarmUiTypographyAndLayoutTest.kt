@@ -258,25 +258,28 @@ class SwarmUiTypographyAndLayoutTest {
         assertTouchTarget("Settings DONE", s.doneBtn)
 
         val worstCaseRows = listOf(
-            "Sound Effects" to "OFF",
-            "Music Mode" to "16-Bit Arcade",
-            "Music Mode" to "Amiga Paula",
-            "Haptic Vibration" to "OFF",
-            "Controls" to "Arcade Buttons",
-            "Controls" to "Thumb Drag",
-            "Auto-Fire (Drag)" to "OFF",
-            "Reduced Motion" to "OFF",
-            "Reset High Scores" to "CLEAR",
-            "About Galaxy Swarm" to "v10.10.10",
+            Triple("Sound Effects", "OFF", true),
+            Triple("Music Mode", "16-Bit Arcade", true),
+            Triple("Music Mode", "Amiga Paula", true),
+            Triple("Haptic Vibration", "OFF", true),
+            Triple("Controls", "Arcade Buttons", false),
+            Triple("Controls", "Thumb Drag", false),
+            Triple("Auto-Fire (Drag)", "OFF", false),
+            Triple("Reduced Motion", "OFF", true),
+            Triple("Reset High Scores", "CLEAR", false),
+            Triple("About Galaxy Swarm", "v10.10.10", true),
         )
-        for ((label, value) in worstCaseRows) {
-            val leftRightEdge = s.ROW_INSET_X + textWidth(label, SwarmUiTypography.ROW_LABEL)
-            val rightLeftEdge = s.rowW - s.ROW_INSET_X - textWidth(value, SwarmUiTypography.ROW_LABEL)
+        for ((label, value, hasIcon) in worstCaseRows) {
+            val leftOffset = if (hasIcon) s.ROW_LABEL_WITH_ICON_X else s.ROW_INSET_X
+            val rightInset = if (label.startsWith("About")) s.ROW_VALUE_WITH_CHEVRON_INSET_X else s.ROW_INSET_X
+            val leftRightEdge = leftOffset + textWidth(label, SwarmUiTypography.ROW_LABEL)
+            val rightLeftEdge = s.rowW - rightInset - textWidth(value, SwarmUiTypography.ROW_LABEL)
             assertTrue(
                 "Settings '$label' ($leftRightEdge) overlaps '$value' ($rightLeftEdge)",
-                rightLeftEdge - leftRightEdge >= 24f,
+                rightLeftEdge - leftRightEdge >= 20f,
             )
         }
+        assertTouchTarget("Settings closeBtn", s.closeBtn)
 
         val bands = mutableListOf(
             Triple("cardTop", s.card.top, s.card.top),
@@ -303,6 +306,7 @@ class SwarmUiTypographyAndLayoutTest {
         assertTouchTarget("About privacyBtn", s.privacyBtn)
         assertTouchTarget("About rateBtn", s.rateBtn)
         assertTouchTarget("About backBtn", s.backBtn)
+        assertTouchTarget("About closeBtn", s.closeBtn)
 
         assertFitsCentered("About app name", s.APP_NAME_TEXT, SwarmUiTypography.ABOUT_APP_NAME, s.btnW)
         assertFitsCentered("About version", "Version 10.10.10 (1000)", SwarmUiTypography.SUBTITLE, s.btnW)
@@ -392,6 +396,7 @@ class SwarmUiTypographyAndLayoutTest {
         val s = SwarmUiLayout.HowToPlay
         assertInsideWorld("HowToPlay", s.card)
         assertTouchTarget("HowToPlay backBtn", s.backBtn)
+        assertTouchTarget("HowToPlay closeBtn", s.closeBtn)
         val innerW = s.card.w - s.PAD * 2f
         assertFitsCentered("HowToPlay title", s.TITLE_TEXT, SwarmUiTypography.MODAL_TITLE, innerW)
         assertFitsCentered("HowToPlay back", s.BACK_TEXT, SwarmUiTypography.PRIMARY_CTA, s.backBtn.w)

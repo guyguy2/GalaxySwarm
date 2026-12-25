@@ -78,6 +78,25 @@ class SwarmHudAndModals(
     private val resetScoresRowRect = HitRect()
     private val aboutRowRect = HitRect()
     private val subCloseRect = HitRect()
+    private val subCloseXRect = HitRect()
+
+    private fun measureTextWidth(sprites: SwarmSprites, text: String, scale: Float): Float {
+        sprites.font.data.setScale(scale)
+        layout.setText(sprites.font, text)
+        return layout.width
+    }
+
+    private fun iconCenterXForLabelButton(
+        sprites: SwarmSprites,
+        text: String,
+        rect: HitRect,
+        scale: Float,
+        iconW: Float,
+        gap: Float,
+    ): Float {
+        val textW = measureTextWidth(sprites, text, scale)
+        return rect.x + rect.w * 0.5f - (iconW + gap + textW) * 0.5f + iconW * 0.5f
+    }
 
     // ABOUT & CONFIRM_RESET
     private val privacyBtnRect = HitRect()
@@ -209,7 +228,7 @@ class SwarmHudAndModals(
     private fun handleSubOverlayTap(wx: Float, wy: Float) {
         when (subOverlay) {
             SubOverlay.HOW_TO_PLAY -> {
-                if (subCloseRect.contains(wx, wy)) {
+                if (subCloseRect.contains(wx, wy) || subCloseXRect.contains(wx, wy)) {
                     onPlayClickSfx()
                     subOverlay = SubOverlay.NONE
                 }
@@ -217,6 +236,10 @@ class SwarmHudAndModals(
             SubOverlay.SETTINGS -> {
                 val s = engine.settings
                 when {
+                    subCloseXRect.contains(wx, wy) -> {
+                        onPlayClickSfx()
+                        subOverlay = SubOverlay.NONE
+                    }
                     sfxRowRect.contains(wx, wy) -> {
                         engine.settings = s.copy(sfxEnabled = !s.sfxEnabled)
                         onPlayClickSfx()
@@ -295,7 +318,7 @@ class SwarmHudAndModals(
                         onPlayClickSfx()
                         onRateApp()
                     }
-                    subCloseRect.contains(wx, wy) -> {
+                    subCloseRect.contains(wx, wy) || subCloseXRect.contains(wx, wy) -> {
                         onPlayClickSfx()
                         subOverlay = SubOverlay.SETTINGS
                     }
@@ -375,13 +398,15 @@ class SwarmHudAndModals(
         shapes.color = GameUiPalette.BORDER_SUBTLE
         shapes.rect(leftX, barY, worldW, 2f)
 
-        // Pause button pill
+        // Pause button pill (vector pause bars)
         GameUiPrimitives.drawButtonFilled(shapes, pauseBtnRect, GameUiPalette.SURFACE_ELEVATED, 10f)
-        shapes.color = GameUiPalette.TEXT_PRIMARY
-        val px = pauseBtnRect.x + 18f
-        val py = pauseBtnRect.y + 15f
-        shapes.rect(px, py, 5f, 22f)
-        shapes.rect(px + 10f, py, 5f, 22f)
+        SwarmUiIcons.drawPauseIcon(
+            shapes,
+            pauseBtnRect.x + pauseBtnRect.w * 0.5f,
+            pauseBtnRect.y + pauseBtnRect.h * 0.5f,
+            GameUiPalette.TEXT_PRIMARY,
+            scale = 1.0f,
+        )
         shapes.end()
 
         batch.begin()
@@ -566,10 +591,18 @@ class SwarmHudAndModals(
         GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, modeHintLines[0], cx, spec.HINT_LINE_1_Y, SwarmUiTypography.CAPTION, GameUiPalette.ACCENT_WARN)
         GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, modeHintLines[1], cx, spec.HINT_LINE_2_Y, SwarmUiTypography.CAPTION, GameUiPalette.ACCENT_WARN)
         GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.LAUNCH_TEXT, cx, launchBtnRect.y + launchBtnRect.h * 0.5f, SwarmUiTypography.PRIMARY_CTA, GameUiPalette.BG_CANVAS)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.SETTINGS_TEXT, spec.settingsBtn.centerX, settingsBtnRect.y + settingsBtnRect.h * 0.5f, SwarmUiTypography.SECONDARY_CTA, GameUiPalette.TEXT_PRIMARY)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.HOW_TO_PLAY_TEXT, spec.howToPlayBtn.centerX, howToPlayBtnRect.y + howToPlayBtnRect.h * 0.5f, SwarmUiTypography.SECONDARY_CTA, GameUiPalette.TEXT_PRIMARY)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.SETTINGS_TEXT, spec.settingsBtn.centerX + 13f, settingsBtnRect.y + settingsBtnRect.h * 0.5f, SwarmUiTypography.SECONDARY_CTA, GameUiPalette.TEXT_PRIMARY)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.HOW_TO_PLAY_TEXT, spec.howToPlayBtn.centerX + 13f, howToPlayBtnRect.y + howToPlayBtnRect.h * 0.5f, SwarmUiTypography.SECONDARY_CTA, GameUiPalette.TEXT_PRIMARY)
         GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.FOOTER_TEXT, cx, spec.FOOTER_Y, SwarmUiTypography.CAPTION, GameUiPalette.TEXT_SECONDARY)
         batch.end()
+
+        GameUiPrimitives.enableAlphaBlend()
+        shapes.begin(ShapeRenderer.ShapeType.Filled)
+        val setIx = iconCenterXForLabelButton(sprites, spec.SETTINGS_TEXT, settingsBtnRect, SwarmUiTypography.SECONDARY_CTA, iconW = 18f, gap = 8f)
+        SwarmUiIcons.drawSettingsGearIcon(shapes, setIx, settingsBtnRect.y + settingsBtnRect.h * 0.5f, GameUiPalette.TEXT_PRIMARY, GameUiPalette.SURFACE_ELEVATED, scale = 0.78f)
+        val helpIx = iconCenterXForLabelButton(sprites, spec.HOW_TO_PLAY_TEXT, howToPlayBtnRect, SwarmUiTypography.SECONDARY_CTA, iconW = 18f, gap = 8f)
+        SwarmUiIcons.drawHelpIcon(shapes, helpIx, howToPlayBtnRect.y + howToPlayBtnRect.h * 0.5f, GameUiPalette.TEXT_PRIMARY, GameUiPalette.SURFACE_ELEVATED, scale = 0.76f)
+        shapes.end()
     }
 
     private fun renderHowToPlayModal(
@@ -585,11 +618,14 @@ class SwarmHudAndModals(
         modalCardRect.set(spec.card)
         val cx = spec.card.centerX
         subCloseRect.set(spec.backBtn)
+        subCloseXRect.set(spec.closeBtn)
 
         GameUiPrimitives.drawModalBackdropAndCard(shapes, leftX, bottomY, worldW, worldH, modalCardRect, GameUiPalette.ACCENT_PRIMARY)
         GameUiPrimitives.enableAlphaBlend()
         shapes.begin(ShapeRenderer.ShapeType.Filled)
         GameUiPrimitives.drawButtonFilled(shapes, subCloseRect, GameUiPalette.ACCENT_PRIMARY)
+        GameUiPrimitives.drawButtonFilled(shapes, subCloseXRect, GameUiPalette.SURFACE_ELEVATED, 10f)
+        SwarmUiIcons.drawCloseIcon(shapes, spec.closeBtn.centerX, spec.closeBtn.centerY, GameUiPalette.TEXT_PRIMARY, scale = 0.85f)
         shapes.end()
 
         batch.begin()
@@ -607,8 +643,14 @@ class SwarmHudAndModals(
                 if (line.isHeader) GameUiPalette.ACCENT_PRIMARY else GameUiPalette.TEXT_PRIMARY,
             )
         }
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.BACK_TEXT, cx, subCloseRect.y + subCloseRect.h * 0.5f, SwarmUiTypography.PRIMARY_CTA, GameUiPalette.BG_CANVAS)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.BACK_TEXT, cx + 13f, subCloseRect.y + subCloseRect.h * 0.5f, SwarmUiTypography.PRIMARY_CTA, GameUiPalette.BG_CANVAS)
         batch.end()
+
+        GameUiPrimitives.enableAlphaBlend()
+        shapes.begin(ShapeRenderer.ShapeType.Filled)
+        val backIx = iconCenterXForLabelButton(sprites, spec.BACK_TEXT, subCloseRect, SwarmUiTypography.PRIMARY_CTA, iconW = 18f, gap = 8f)
+        SwarmUiIcons.drawBackArrowIcon(shapes, backIx, subCloseRect.y + subCloseRect.h * 0.5f, GameUiPalette.BG_CANVAS, scale = 0.82f)
+        shapes.end()
     }
 
     private fun renderShopModal(
@@ -703,9 +745,17 @@ class SwarmHudAndModals(
         GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.TITLE_TEXT, cx, spec.TITLE_Y, SwarmUiTypography.MODAL_TITLE, GameUiPalette.TEXT_PRIMARY)
         GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "Wave ${snap.waveNumber} - Score ${snap.score}", cx, spec.SUBTITLE_Y, SwarmUiTypography.SUBTITLE, GameUiPalette.TEXT_SECONDARY)
         GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.RESUME_TEXT, cx, primaryCtaRect.y + primaryCtaRect.h * 0.5f, SwarmUiTypography.PRIMARY_CTA, GameUiPalette.BG_CANVAS)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.SETTINGS_TEXT, cx, secondaryCtaRect.y + secondaryCtaRect.h * 0.5f, SwarmUiTypography.SECONDARY_CTA, GameUiPalette.TEXT_PRIMARY)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.MENU_TEXT, cx, tertiaryCtaRect.y + tertiaryCtaRect.h * 0.5f, SwarmUiTypography.SECONDARY_CTA, GameUiPalette.ACCENT_DANGER)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.SETTINGS_TEXT, cx + 14f, secondaryCtaRect.y + secondaryCtaRect.h * 0.5f, SwarmUiTypography.SECONDARY_CTA, GameUiPalette.TEXT_PRIMARY)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.MENU_TEXT, cx + 14f, tertiaryCtaRect.y + tertiaryCtaRect.h * 0.5f, SwarmUiTypography.SECONDARY_CTA, GameUiPalette.ACCENT_DANGER)
         batch.end()
+
+        GameUiPrimitives.enableAlphaBlend()
+        shapes.begin(ShapeRenderer.ShapeType.Filled)
+        val setIx = iconCenterXForLabelButton(sprites, spec.SETTINGS_TEXT, secondaryCtaRect, SwarmUiTypography.SECONDARY_CTA, iconW = 20f, gap = 8f)
+        SwarmUiIcons.drawSettingsGearIcon(shapes, setIx, secondaryCtaRect.y + secondaryCtaRect.h * 0.5f, GameUiPalette.TEXT_PRIMARY, GameUiPalette.SURFACE_ELEVATED, scale = 0.78f)
+        val homeIx = iconCenterXForLabelButton(sprites, spec.MENU_TEXT, tertiaryCtaRect, SwarmUiTypography.SECONDARY_CTA, iconW = 20f, gap = 8f)
+        SwarmUiIcons.drawHomeIcon(shapes, homeIx, tertiaryCtaRect.y + tertiaryCtaRect.h * 0.5f, GameUiPalette.ACCENT_DANGER, GameUiPalette.SURFACE_ELEVATED, scale = 0.76f)
+        shapes.end()
     }
 
     private fun renderSummaryModal(
@@ -839,17 +889,32 @@ class SwarmHudAndModals(
             rowRects[i].set(spec.rowRects[i])
         }
         subCloseRect.set(spec.doneBtn)
+        subCloseXRect.set(spec.closeBtn)
 
+        val s = engine.settings
         GameUiPrimitives.drawModalBackdropAndCard(shapes, leftX, bottomY, worldW, worldH, modalCardRect, GameUiPalette.ACCENT_PRIMARY)
         GameUiPrimitives.enableAlphaBlend()
         shapes.begin(ShapeRenderer.ShapeType.Filled)
         for (r in rowRects) {
             GameUiPrimitives.drawRoundedRectFilled(shapes, r.x, r.y, r.w, r.h, 10f, GameUiPalette.SURFACE_ELEVATED)
         }
+        GameUiPrimitives.drawButtonFilled(shapes, subCloseXRect, GameUiPalette.SURFACE_ELEVATED, 10f)
         GameUiPrimitives.drawButtonFilled(shapes, subCloseRect, GameUiPalette.ACCENT_PRIMARY)
+
+        // Leading category icons (with muted slash when OFF) + About trailing chevron + top-right X
+        val onColor = GameUiPalette.ACCENT_PRIMARY
+        val offColor = GameUiPalette.TEXT_SECONDARY
+        val rowBg = GameUiPalette.SURFACE_ELEVATED
+        SwarmUiIcons.drawSpeakerIcon(shapes, sfxRowRect.x + spec.ROW_ICON_OFFSET_X, sfxRowRect.y + sfxRowRect.h * 0.5f, if (s.sfxEnabled) onColor else offColor, muted = !s.sfxEnabled, scale = 0.88f)
+        val musicOn = s.musicMode != MusicMode.OFF
+        SwarmUiIcons.drawMusicNoteIcon(shapes, musicRowRect.x + spec.ROW_ICON_OFFSET_X, musicRowRect.y + musicRowRect.h * 0.5f, if (musicOn) onColor else offColor, muted = !musicOn, scale = 0.88f)
+        SwarmUiIcons.drawHapticsIcon(shapes, hapticsRowRect.x + spec.ROW_ICON_OFFSET_X, hapticsRowRect.y + hapticsRowRect.h * 0.5f, if (s.hapticsEnabled) onColor else offColor, rowBg, muted = !s.hapticsEnabled, scale = 0.88f)
+        SwarmUiIcons.drawMotionIcon(shapes, reducedMotionRowRect.x + spec.ROW_ICON_OFFSET_X, reducedMotionRowRect.y + reducedMotionRowRect.h * 0.5f, if (s.reducedMotion) onColor else offColor, reduced = s.reducedMotion, scale = 0.88f)
+        SwarmUiIcons.drawInfoIcon(shapes, aboutRowRect.x + spec.ROW_ICON_OFFSET_X, aboutRowRect.y + aboutRowRect.h * 0.5f, onColor, rowBg, scale = 0.86f)
+        SwarmUiIcons.drawChevronRightIcon(shapes, aboutRowRect.x + aboutRowRect.w - 20f, aboutRowRect.y + aboutRowRect.h * 0.5f, GameUiPalette.TEXT_SECONDARY, scale = 0.90f)
+        SwarmUiIcons.drawCloseIcon(shapes, spec.closeBtn.centerX, spec.closeBtn.centerY, GameUiPalette.TEXT_PRIMARY, scale = 0.85f)
         shapes.end()
 
-        val s = engine.settings
         val musicLabel = when (s.musicMode) {
             MusicMode.ARCADE_16BIT -> "16-Bit Arcade"
             MusicMode.AMIGA_PAULA -> "Amiga Paula"
@@ -872,13 +937,18 @@ class SwarmHudAndModals(
         GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.TITLE_TEXT, cx, spec.TITLE_Y, SwarmUiTypography.MODAL_TITLE, GameUiPalette.TEXT_PRIMARY)
         for ((r, label, value) in rows) {
             val isDanger = r === resetScoresRowRect
+            val isAbout = r === aboutRowRect
+            val hasLeadingIcon = r === sfxRowRect || r === musicRowRect || r === hapticsRowRect ||
+                r === reducedMotionRowRect || isAbout
             val valColor = when {
                 isDanger -> GameUiPalette.ACCENT_DANGER
-                value == "OFF" -> GameUiPalette.TEXT_SECONDARY
+                value == "OFF" || value == "Off" -> GameUiPalette.TEXT_SECONDARY
                 else -> GameUiPalette.ACCENT_PRIMARY
             }
-            GameUiPrimitives.drawLeftText(batch, sprites.font, layout, label, r.x + spec.ROW_INSET_X, r.y + r.h * 0.5f, SwarmUiTypography.ROW_LABEL, GameUiPalette.TEXT_PRIMARY)
-            GameUiPrimitives.drawRightText(batch, sprites.font, layout, value, r.x + r.w - spec.ROW_INSET_X, r.y + r.h * 0.5f, SwarmUiTypography.ROW_LABEL, valColor)
+            val labelX = r.x + if (hasLeadingIcon) spec.ROW_LABEL_WITH_ICON_X else spec.ROW_INSET_X
+            val valueRightX = r.x + r.w - if (isAbout) spec.ROW_VALUE_WITH_CHEVRON_INSET_X else spec.ROW_INSET_X
+            GameUiPrimitives.drawLeftText(batch, sprites.font, layout, label, labelX, r.y + r.h * 0.5f, SwarmUiTypography.ROW_LABEL, GameUiPalette.TEXT_PRIMARY)
+            GameUiPrimitives.drawRightText(batch, sprites.font, layout, value, valueRightX, r.y + r.h * 0.5f, SwarmUiTypography.ROW_LABEL, valColor)
         }
         GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.DONE_TEXT, cx, subCloseRect.y + subCloseRect.h * 0.5f, SwarmUiTypography.PRIMARY_CTA, GameUiPalette.BG_CANVAS)
         batch.end()
@@ -931,6 +1001,7 @@ class SwarmHudAndModals(
         privacyBtnRect.set(spec.privacyBtn)
         rateBtnRect.set(spec.rateBtn)
         subCloseRect.set(spec.backBtn)
+        subCloseXRect.set(spec.closeBtn)
 
         GameUiPrimitives.drawModalBackdropAndCard(shapes, leftX, bottomY, worldW, worldH, modalCardRect, GameUiPalette.ACCENT_PRIMARY)
         GameUiPrimitives.enableAlphaBlend()
@@ -944,9 +1015,11 @@ class SwarmHudAndModals(
             spec.trustPill.h * 0.5f,
             GameUiPalette.SURFACE_ELEVATED,
         )
+        GameUiPrimitives.drawButtonFilled(shapes, subCloseXRect, GameUiPalette.SURFACE_ELEVATED, 10f)
         GameUiPrimitives.drawButtonFilled(shapes, privacyBtnRect, GameUiPalette.SURFACE_ELEVATED)
         GameUiPrimitives.drawButtonFilled(shapes, rateBtnRect, GameUiPalette.SURFACE_ELEVATED)
         GameUiPrimitives.drawButtonFilled(shapes, subCloseRect, GameUiPalette.ACCENT_PRIMARY)
+        SwarmUiIcons.drawCloseIcon(shapes, spec.closeBtn.centerX, spec.closeBtn.centerY, GameUiPalette.TEXT_PRIMARY, scale = 0.85f)
         shapes.end()
 
         batch.begin()
@@ -967,7 +1040,13 @@ class SwarmHudAndModals(
         GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.BODY_2_TEXT, cx, spec.BODY_2_Y, SwarmUiTypography.BODY, GameUiPalette.TEXT_SECONDARY)
         GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.PRIVACY_TEXT, spec.privacyBtn.centerX, spec.privacyBtn.centerY, SwarmUiTypography.SECONDARY_CTA, GameUiPalette.TEXT_PRIMARY)
         GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.RATE_TEXT, spec.rateBtn.centerX, spec.rateBtn.centerY, SwarmUiTypography.SECONDARY_CTA, GameUiPalette.ACCENT_WARN)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.BACK_TEXT, cx, spec.backBtn.centerY, SwarmUiTypography.PRIMARY_CTA, GameUiPalette.BG_CANVAS)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.BACK_TEXT, cx + 13f, spec.backBtn.centerY, SwarmUiTypography.PRIMARY_CTA, GameUiPalette.BG_CANVAS)
         batch.end()
+
+        GameUiPrimitives.enableAlphaBlend()
+        shapes.begin(ShapeRenderer.ShapeType.Filled)
+        val backIx = iconCenterXForLabelButton(sprites, spec.BACK_TEXT, subCloseRect, SwarmUiTypography.PRIMARY_CTA, iconW = 18f, gap = 8f)
+        SwarmUiIcons.drawBackArrowIcon(shapes, backIx, spec.backBtn.centerY, GameUiPalette.BG_CANVAS, scale = 0.82f)
+        shapes.end()
     }
 }

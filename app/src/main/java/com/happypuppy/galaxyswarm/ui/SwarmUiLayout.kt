@@ -168,6 +168,7 @@ object SwarmUiLayout {
     object HowToPlay {
         val card = UiRect(28f, 112f, 484f, 736f)
         const val PAD = 22f
+        val closeBtn = UiRect(card.right - 60f, card.top - 68f, 48f, 48f)
         val backBtn = UiRect(card.x + PAD, card.y + 24f, card.w - PAD * 2f, 58f)
         const val TITLE_Y = 804f
         const val TITLE_TEXT = "HOW TO PLAY"
@@ -284,11 +285,16 @@ object SwarmUiLayout {
         val card = UiRect(36f, 124f, 468f, 712f)
         const val PAD = 20f
         const val ROW_INSET_X = 16f
+        const val ROW_ICON_OFFSET_X = 28f
+        const val ROW_LABEL_WITH_ICON_X = 48f
+        const val ROW_VALUE_WITH_CHEVRON_INSET_X = 36f
         val rowW = card.w - PAD * 2f
 
         const val TITLE_TEXT = "SETTINGS"
         const val DONE_TEXT = "DONE"
         const val TITLE_Y = 786f
+
+        val closeBtn = UiRect(card.right - 60f, card.top - 74f, 48f, 48f)
 
         const val ROW_HEIGHT = 56f
         const val ROW_STEP = 64f
@@ -321,6 +327,8 @@ object SwarmUiLayout {
         val card = UiRect(36f, 160f, 468f, 648f)
         const val PAD = 24f
         val btnW = card.w - PAD * 2f
+
+        val closeBtn = UiRect(card.right - 60f, card.top - 60f, 48f, 48f)
 
         const val APP_NAME_TEXT = "GALAXY SWARM"
         const val TRUST_TEXT = "Offline - Ad-free - No data collected"
