@@ -265,6 +265,7 @@ class SwarmUiTypographyAndLayoutTest {
             Triple("Controls", "Arcade Buttons", false),
             Triple("Controls", "Thumb Drag", false),
             Triple("Auto-Fire (Drag)", "OFF", false),
+            Triple("Reduced Motion", "ON (SYS)", true),
             Triple("Reduced Motion", "OFF", true),
             Triple("Reset High Scores", "CLEAR", false),
             Triple("About Galaxy Swarm", "v10.10.10", true),

@@ -46,10 +46,37 @@ class SwarmHudAndModals(
     private val layout = GlyphLayout()
     private var subOverlay = SubOverlay.NONE
     private var cachedTopY = Float.NaN
+    private var cachedLeftX = Float.NaN
+    private var cachedWorldW = Float.NaN
+    private var cachedTopInsetU = Float.NaN
+    private var cachedLeftInsetU = Float.NaN
+    private var cachedRightInsetU = Float.NaN
     private var cachedTopHud = SwarmUiLayout.topHud(SwarmConstants.WORLD_H)
 
+    val currentHudBarY: Float
+        get() = cachedTopHud.barY
+
+    // Cached formatted strings & scratch colors (zero per-frame heap allocations)
+    private var cachedScoreVal = Int.MIN_VALUE
+    private var cachedScoreStr = "0000000"
+    private var cachedHiVal = Int.MIN_VALUE
+    private var cachedHiStr = "HI 0000000"
+    private var cachedWaveVal = Int.MIN_VALUE
+    private var cachedLoopVal = Int.MIN_VALUE
+    private var cachedWaveStr = "W1 L1"
+    private var cachedCreditsVal = Int.MIN_VALUE
+    private var cachedCreditsStr = "CR 0"
+    private var cachedBuffMask = 0
+    private var cachedBuffStr = ""
+    private val buffBuilder = StringBuilder(48)
+    private val splashPrimaryColor = Color()
+    private val splashAccentColor = Color()
+    private val splashSecondaryColor = Color()
+    private val cachedVersionShort = "v${buildInfo.versionName}"
+    private val cachedVersionFull = "Version ${buildInfo.versionName} (${buildInfo.versionCode})"
+
     // Hit rects updated during render and used by handleTap
-    private val pauseBtnRect = HitRect(468f, 898f, 56f, 52f)
+    private val pauseBtnRect = HitRect(468f, 890f, 64f, 64f)
     private val modalCardRect = HitRect(52f, 160f, 436f, 620f)
 
     // READY Title rects
@@ -77,6 +104,16 @@ class SwarmHudAndModals(
     private val reducedMotionRowRect = HitRect()
     private val resetScoresRowRect = HitRect()
     private val aboutRowRect = HitRect()
+    private val settingsRowRects = arrayOf(
+        sfxRowRect,
+        musicRowRect,
+        hapticsRowRect,
+        layoutRowRect,
+        autoFireRowRect,
+        reducedMotionRowRect,
+        resetScoresRowRect,
+        aboutRowRect,
+    )
     private val subCloseRect = HitRect()
     private val subCloseXRect = HitRect()
 
@@ -276,9 +313,11 @@ class SwarmHudAndModals(
                         onSaveSettings()
                     }
                     reducedMotionRowRect.contains(wx, wy) -> {
-                        engine.settings = s.copy(reducedMotion = !s.reducedMotion)
-                        onPlayClickSfx()
-                        onSaveSettings()
+                        if (!buildInfo.isSystemReducedMotion()) {
+                            engine.settings = s.copy(reducedMotion = !s.reducedMotion)
+                            onPlayClickSfx()
+                            onSaveSettings()
+                        }
                     }
                     resetScoresRowRect.contains(wx, wy) -> {
                         onPlayClickSfx()
@@ -338,10 +377,24 @@ class SwarmHudAndModals(
         bottomY: Float,
         worldW: Float,
         worldH: Float,
+        topInsetU: Float = 0f,
+        leftInsetU: Float = 0f,
+        rightInsetU: Float = 0f,
     ) {
         // Always draw Top HUD during active/paused/shop/summary runs
         if (snap.phase != GamePhase.INTRO && snap.phase != GamePhase.READY) {
-            renderTopHud(batch, shapes, sprites, snap, leftX, worldW, bottomY + worldH)
+            renderTopHud(
+                batch = batch,
+                shapes = shapes,
+                sprites = sprites,
+                snap = snap,
+                leftX = leftX,
+                worldW = worldW,
+                topY = bottomY + worldH,
+                topInsetU = topInsetU,
+                leftInsetU = leftInsetU,
+                rightInsetU = rightInsetU,
+            )
         }
 
         // Sub-overlays take precedence
@@ -382,10 +435,31 @@ class SwarmHudAndModals(
         leftX: Float,
         worldW: Float,
         topY: Float,
+        topInsetU: Float,
+        leftInsetU: Float,
+        rightInsetU: Float,
     ) {
-        if (topY != cachedTopY) {
+        if (topY != cachedTopY ||
+            leftX != cachedLeftX ||
+            worldW != cachedWorldW ||
+            topInsetU != cachedTopInsetU ||
+            leftInsetU != cachedLeftInsetU ||
+            rightInsetU != cachedRightInsetU
+        ) {
             cachedTopY = topY
-            cachedTopHud = SwarmUiLayout.topHud(topY)
+            cachedLeftX = leftX
+            cachedWorldW = worldW
+            cachedTopInsetU = topInsetU
+            cachedLeftInsetU = leftInsetU
+            cachedRightInsetU = rightInsetU
+            cachedTopHud = SwarmUiLayout.topHud(
+                topY = topY,
+                leftX = leftX,
+                worldW = worldW,
+                topInsetU = topInsetU,
+                leftInsetU = leftInsetU,
+                rightInsetU = rightInsetU,
+            )
         }
         val hud = cachedTopHud
         val barY = hud.barY
@@ -405,59 +479,92 @@ class SwarmHudAndModals(
             pauseBtnRect.x + pauseBtnRect.w * 0.5f,
             pauseBtnRect.y + pauseBtnRect.h * 0.5f,
             GameUiPalette.TEXT_PRIMARY,
-            scale = 1.0f,
+            scale = 1.05f,
         )
         shapes.end()
 
+        if (snap.score != cachedScoreVal) {
+            cachedScoreVal = snap.score
+            cachedScoreStr = AsciiScoreFormatter.format7(snap.score)
+        }
+        if (snap.highScore != cachedHiVal) {
+            cachedHiVal = snap.highScore
+            cachedHiStr = AsciiScoreFormatter.formatHi7(snap.highScore)
+        }
+        if (snap.waveNumber != cachedWaveVal || snap.loopNumber != cachedLoopVal) {
+            cachedWaveVal = snap.waveNumber
+            cachedLoopVal = snap.loopNumber
+            cachedWaveStr = "W${snap.waveNumber} L${snap.loopNumber}"
+        }
+
         batch.begin()
         GameUiPrimitives.drawLeftText(batch, sprites.font, layout, "SCORE", hud.leftX, hud.row1Y, SwarmUiTypography.HUD_LABEL, GameUiPalette.TEXT_SECONDARY)
-        GameUiPrimitives.drawLeftText(batch, sprites.font, layout, String.format("%07d", snap.score), hud.leftX, hud.row2Y, SwarmUiTypography.HUD_VALUE, GameUiPalette.TEXT_PRIMARY)
+        GameUiPrimitives.drawLeftText(batch, sprites.font, layout, cachedScoreStr, hud.leftX, hud.row2Y, SwarmUiTypography.HUD_VALUE, GameUiPalette.TEXT_PRIMARY)
 
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "HI ${String.format("%07d", snap.highScore)}", hud.centerX, hud.row1Y, SwarmUiTypography.HUD_LABEL, GameUiPalette.ACCENT_WARN)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, cachedHiStr, hud.centerX, hud.row1Y, SwarmUiTypography.HUD_LABEL, GameUiPalette.ACCENT_WARN)
         GameUiPrimitives.drawCenteredText(
             batch,
             sprites.font,
             layout,
-            "W${snap.waveNumber} L${snap.loopNumber}",
+            cachedWaveStr,
             hud.centerX,
             hud.row2Y,
             SwarmUiTypography.HUD_WAVE,
             GameUiPalette.ACCENT_PRIMARY,
         )
 
+        val livesIdx = snap.lives.coerceIn(0, LIVES_SHORT_LABELS.lastIndex)
         if (snap.mode == GameMode.DELUXE) {
-            GameUiPrimitives.drawRightText(batch, sprites.font, layout, "CR ${snap.credits}", hud.rightX, hud.row1Y, SwarmUiTypography.HUD_LABEL, GameUiPalette.ACCENT_SUCCESS)
+            if (snap.credits != cachedCreditsVal) {
+                cachedCreditsVal = snap.credits
+                cachedCreditsStr = "CR ${snap.credits}"
+            }
+            GameUiPrimitives.drawRightText(batch, sprites.font, layout, cachedCreditsStr, hud.rightX, hud.row1Y, SwarmUiTypography.HUD_LABEL, GameUiPalette.ACCENT_SUCCESS)
             // E-X-T-R-A indicator strip
-            val letters = "EXTRA"
             for (i in 0 until 5) {
                 val lit = (snap.extraLettersMask and (1 shl i)) != 0
                 GameUiPrimitives.drawCenteredText(
                     batch,
                     sprites.font,
                     layout,
-                    letters[i].toString(),
+                    EXTRA_LETTER_STRINGS[i],
                     hud.extraStartX + i * hud.extraStepX,
                     hud.row2Y,
                     SwarmUiTypography.HUD_EXTRA_LETTER,
-                    if (lit) GameUiPalette.ACCENT_WARN else Color(0.48f, 0.56f, 0.72f, 1f),
+                    if (lit) GameUiPalette.ACCENT_WARN else COLOR_EXTRA_DIM,
                 )
             }
-            GameUiPrimitives.drawRightText(batch, sprites.font, layout, "x${snap.lives}", hud.rightX, hud.row2Y, SwarmUiTypography.HUD_LIVES, GameUiPalette.TEXT_PRIMARY)
+            GameUiPrimitives.drawRightText(batch, sprites.font, layout, LIVES_SHORT_LABELS[livesIdx], hud.rightX, hud.row2Y, SwarmUiTypography.HUD_LIVES, GameUiPalette.TEXT_PRIMARY)
         } else {
             GameUiPrimitives.drawRightText(batch, sprites.font, layout, "CLASSIC", hud.rightX, hud.row1Y, SwarmUiTypography.HUD_LABEL, GameUiPalette.TEXT_SECONDARY)
-            GameUiPrimitives.drawRightText(batch, sprites.font, layout, "LIVES x${snap.lives}", hud.rightX, hud.row2Y, SwarmUiTypography.HUD_LIVES, GameUiPalette.TEXT_PRIMARY)
+            GameUiPrimitives.drawRightText(batch, sprites.font, layout, LIVES_CLASSIC_LABELS[livesIdx], hud.rightX, hud.row2Y, SwarmUiTypography.HUD_LIVES, GameUiPalette.TEXT_PRIMARY)
         }
 
-        // Active buff status strip just below HUD bar
-        val buffs = buildString {
-            if (snap.scoreX2Timer > 0f) append("2X ")
-            if (snap.rapidBoostTimer > 0f) append("RAPID ")
-            if (snap.shieldCharges > 0) append("SHIELD(${snap.shieldCharges}) ")
-            if (snap.magnetTimer > 0f) append("MAGNET ")
-            if (snap.mirrorJamTimer > 0f) append("MIRROR-JAM! ")
-        }.trim()
-        if (buffs.isNotEmpty()) {
-            GameUiPrimitives.drawLeftText(batch, sprites.font, layout, buffs, hud.leftX, hud.buffY, SwarmUiTypography.HUD_BUFF, GameUiPalette.ACCENT_WARN)
+        // Active buff status strip just below HUD bar (rebuilt only when active buff state changes)
+        val buffMask = (if (snap.scoreX2Timer > 0f) 1 else 0) or
+            (if (snap.rapidBoostTimer > 0f) 2 else 0) or
+            ((snap.shieldCharges.coerceIn(0, 3)) shl 2) or
+            (if (snap.magnetTimer > 0f) 16 else 0) or
+            (if (snap.mirrorJamTimer > 0f) 32 else 0)
+        if (buffMask != cachedBuffMask) {
+            cachedBuffMask = buffMask
+            if (buffMask == 0) {
+                cachedBuffStr = ""
+            } else {
+                buffBuilder.setLength(0)
+                if (snap.scoreX2Timer > 0f) buffBuilder.append("2X ")
+                if (snap.rapidBoostTimer > 0f) buffBuilder.append("RAPID ")
+                if (snap.shieldCharges > 0) buffBuilder.append("SHIELD(").append(snap.shieldCharges).append(") ")
+                if (snap.magnetTimer > 0f) buffBuilder.append("MAGNET ")
+                if (snap.mirrorJamTimer > 0f) buffBuilder.append("MIRROR-JAM! ")
+                if (buffBuilder.isNotEmpty() && buffBuilder[buffBuilder.length - 1] == ' ') {
+                    buffBuilder.setLength(buffBuilder.length - 1)
+                }
+                cachedBuffStr = buffBuilder.toString()
+            }
+        }
+        if (cachedBuffStr.isNotEmpty()) {
+            GameUiPrimitives.drawLeftText(batch, sprites.font, layout, cachedBuffStr, hud.leftX, hud.buffY, SwarmUiTypography.HUD_BUFF, GameUiPalette.ACCENT_WARN)
         }
         batch.end()
     }
@@ -501,13 +608,13 @@ class SwarmHudAndModals(
             )
             batch.setColor(1f, 1f, 1f, 1f)
 
-            val pCol = Color(GameUiPalette.TEXT_PRIMARY.r, GameUiPalette.TEXT_PRIMARY.g, GameUiPalette.TEXT_PRIMARY.b, ca)
-            val aCol = Color(GameUiPalette.ACCENT_PRIMARY.r, GameUiPalette.ACCENT_PRIMARY.g, GameUiPalette.ACCENT_PRIMARY.b, ca)
-            val sCol = Color(GameUiPalette.TEXT_SECONDARY.r, GameUiPalette.TEXT_SECONDARY.g, GameUiPalette.TEXT_SECONDARY.b, ca)
+            splashPrimaryColor.set(GameUiPalette.TEXT_PRIMARY.r, GameUiPalette.TEXT_PRIMARY.g, GameUiPalette.TEXT_PRIMARY.b, ca)
+            splashAccentColor.set(GameUiPalette.ACCENT_PRIMARY.r, GameUiPalette.ACCENT_PRIMARY.g, GameUiPalette.ACCENT_PRIMARY.b, ca)
+            splashSecondaryColor.set(GameUiPalette.TEXT_SECONDARY.r, GameUiPalette.TEXT_SECONDARY.g, GameUiPalette.TEXT_SECONDARY.b, ca)
 
-            GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, SwarmUiLayout.Splash.PRESENTS_TEXT, SwarmConstants.WORLD_W * 0.5f, SwarmUiLayout.Splash.PRESENTS_Y, SwarmUiTypography.SUBTITLE, sCol)
-            GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, SwarmUiLayout.Splash.TITLE_TEXT, SwarmConstants.WORLD_W * 0.5f, SwarmUiLayout.Splash.TITLE_Y, SwarmUiTypography.SPLASH_TITLE, aCol)
-            GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, SwarmUiLayout.Splash.SKIP_TEXT, SwarmConstants.WORLD_W * 0.5f, SwarmUiLayout.Splash.SKIP_Y, SwarmUiTypography.BODY, pCol)
+            GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, SwarmUiLayout.Splash.PRESENTS_TEXT, SwarmConstants.WORLD_W * 0.5f, SwarmUiLayout.Splash.PRESENTS_Y, SwarmUiTypography.SUBTITLE, splashSecondaryColor)
+            GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, SwarmUiLayout.Splash.TITLE_TEXT, SwarmConstants.WORLD_W * 0.5f, SwarmUiLayout.Splash.TITLE_Y, SwarmUiTypography.SPLASH_TITLE, splashAccentColor)
+            GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, SwarmUiLayout.Splash.SKIP_TEXT, SwarmConstants.WORLD_W * 0.5f, SwarmUiLayout.Splash.SKIP_Y, SwarmUiTypography.BODY, splashPrimaryColor)
             batch.end()
 
             GameUiPrimitives.enableAlphaBlend()
@@ -683,8 +790,8 @@ class SwarmHudAndModals(
             val r = shopItemRects[i]
             val bg = when {
                 offer.atMax -> GameUiPalette.SURFACE_ELEVATED
-                offer.affordable -> Color(0.11f, 0.18f, 0.30f, 1f)
-                else -> Color(0.08f, 0.11f, 0.19f, 0.85f)
+                offer.affordable -> COLOR_SHOP_AFFORDABLE
+                else -> COLOR_SHOP_LOCKED
             }
             GameUiPrimitives.drawRoundedRectFilled(shapes, r.x, r.y, r.w, r.h, 10f, bg)
         }
@@ -875,27 +982,20 @@ class SwarmHudAndModals(
         modalCardRect.set(spec.card)
         val cx = spec.card.centerX
 
-        val rowRects = listOf(
-            sfxRowRect,
-            musicRowRect,
-            hapticsRowRect,
-            layoutRowRect,
-            autoFireRowRect,
-            reducedMotionRowRect,
-            resetScoresRowRect,
-            aboutRowRect,
-        )
-        for (i in rowRects.indices) {
-            rowRects[i].set(spec.rowRects[i])
+        for (i in settingsRowRects.indices) {
+            settingsRowRects[i].set(spec.rowRects[i])
         }
         subCloseRect.set(spec.doneBtn)
         subCloseXRect.set(spec.closeBtn)
 
         val s = engine.settings
+        val sysReduced = buildInfo.isSystemReducedMotion()
+        val effectiveReduced = s.reducedMotion || sysReduced
         GameUiPrimitives.drawModalBackdropAndCard(shapes, leftX, bottomY, worldW, worldH, modalCardRect, GameUiPalette.ACCENT_PRIMARY)
         GameUiPrimitives.enableAlphaBlend()
         shapes.begin(ShapeRenderer.ShapeType.Filled)
-        for (r in rowRects) {
+        for (i in settingsRowRects.indices) {
+            val r = settingsRowRects[i]
             GameUiPrimitives.drawRoundedRectFilled(shapes, r.x, r.y, r.w, r.h, 10f, GameUiPalette.SURFACE_ELEVATED)
         }
         GameUiPrimitives.drawButtonFilled(shapes, subCloseXRect, GameUiPalette.SURFACE_ELEVATED, 10f)
@@ -909,7 +1009,7 @@ class SwarmHudAndModals(
         val musicOn = s.musicMode != MusicMode.OFF
         SwarmUiIcons.drawMusicNoteIcon(shapes, musicRowRect.x + spec.ROW_ICON_OFFSET_X, musicRowRect.y + musicRowRect.h * 0.5f, if (musicOn) onColor else offColor, muted = !musicOn, scale = 0.88f)
         SwarmUiIcons.drawHapticsIcon(shapes, hapticsRowRect.x + spec.ROW_ICON_OFFSET_X, hapticsRowRect.y + hapticsRowRect.h * 0.5f, if (s.hapticsEnabled) onColor else offColor, rowBg, muted = !s.hapticsEnabled, scale = 0.88f)
-        SwarmUiIcons.drawMotionIcon(shapes, reducedMotionRowRect.x + spec.ROW_ICON_OFFSET_X, reducedMotionRowRect.y + reducedMotionRowRect.h * 0.5f, if (s.reducedMotion) onColor else offColor, reduced = s.reducedMotion, scale = 0.88f)
+        SwarmUiIcons.drawMotionIcon(shapes, reducedMotionRowRect.x + spec.ROW_ICON_OFFSET_X, reducedMotionRowRect.y + reducedMotionRowRect.h * 0.5f, if (effectiveReduced) onColor else offColor, reduced = effectiveReduced, scale = 0.88f)
         SwarmUiIcons.drawInfoIcon(shapes, aboutRowRect.x + spec.ROW_ICON_OFFSET_X, aboutRowRect.y + aboutRowRect.h * 0.5f, onColor, rowBg, scale = 0.86f)
         SwarmUiIcons.drawChevronRightIcon(shapes, aboutRowRect.x + aboutRowRect.w - 20f, aboutRowRect.y + aboutRowRect.h * 0.5f, GameUiPalette.TEXT_SECONDARY, scale = 0.90f)
         SwarmUiIcons.drawCloseIcon(shapes, spec.closeBtn.centerX, spec.closeBtn.centerY, GameUiPalette.TEXT_PRIMARY, scale = 0.85f)
@@ -921,37 +1021,42 @@ class SwarmHudAndModals(
             MusicMode.OFF -> "Off"
         }
         val layoutLabel = if (s.controlLayout == ControlLayout.DRAG) "Thumb Drag" else "Arcade Buttons"
-
-        val rows = listOf(
-            Triple(sfxRowRect, "Sound Effects", if (s.sfxEnabled) "ON" else "OFF"),
-            Triple(musicRowRect, "Music Mode", musicLabel),
-            Triple(hapticsRowRect, "Haptic Vibration", if (s.hapticsEnabled) "ON" else "OFF"),
-            Triple(layoutRowRect, "Controls", layoutLabel),
-            Triple(autoFireRowRect, "Auto-Fire (Drag)", if (s.autoFire) "ON" else "OFF"),
-            Triple(reducedMotionRowRect, "Reduced Motion", if (s.reducedMotion) "ON" else "OFF"),
-            Triple(resetScoresRowRect, "Reset High Scores", "CLEAR"),
-            Triple(aboutRowRect, "About Galaxy Swarm", "v${buildInfo.versionName}"),
-        )
+        val reducedMotionLabel = ReducedMotionVisuals.reducedMotionSettingLabel(s.reducedMotion, sysReduced)
 
         batch.begin()
         GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.TITLE_TEXT, cx, spec.TITLE_Y, SwarmUiTypography.MODAL_TITLE, GameUiPalette.TEXT_PRIMARY)
-        for ((r, label, value) in rows) {
-            val isDanger = r === resetScoresRowRect
-            val isAbout = r === aboutRowRect
-            val hasLeadingIcon = r === sfxRowRect || r === musicRowRect || r === hapticsRowRect ||
-                r === reducedMotionRowRect || isAbout
-            val valColor = when {
-                isDanger -> GameUiPalette.ACCENT_DANGER
-                value == "OFF" || value == "Off" -> GameUiPalette.TEXT_SECONDARY
-                else -> GameUiPalette.ACCENT_PRIMARY
-            }
-            val labelX = r.x + if (hasLeadingIcon) spec.ROW_LABEL_WITH_ICON_X else spec.ROW_INSET_X
-            val valueRightX = r.x + r.w - if (isAbout) spec.ROW_VALUE_WITH_CHEVRON_INSET_X else spec.ROW_INSET_X
-            GameUiPrimitives.drawLeftText(batch, sprites.font, layout, label, labelX, r.y + r.h * 0.5f, SwarmUiTypography.ROW_LABEL, GameUiPalette.TEXT_PRIMARY)
-            GameUiPrimitives.drawRightText(batch, sprites.font, layout, value, valueRightX, r.y + r.h * 0.5f, SwarmUiTypography.ROW_LABEL, valColor)
-        }
+        drawSettingsRow(batch, sprites, spec, sfxRowRect, "Sound Effects", if (s.sfxEnabled) "ON" else "OFF", hasLeadingIcon = true, isDanger = false, isAbout = false)
+        drawSettingsRow(batch, sprites, spec, musicRowRect, "Music Mode", musicLabel, hasLeadingIcon = true, isDanger = false, isAbout = false)
+        drawSettingsRow(batch, sprites, spec, hapticsRowRect, "Haptic Vibration", if (s.hapticsEnabled) "ON" else "OFF", hasLeadingIcon = true, isDanger = false, isAbout = false)
+        drawSettingsRow(batch, sprites, spec, layoutRowRect, "Controls", layoutLabel, hasLeadingIcon = false, isDanger = false, isAbout = false)
+        drawSettingsRow(batch, sprites, spec, autoFireRowRect, "Auto-Fire (Drag)", if (s.autoFire) "ON" else "OFF", hasLeadingIcon = false, isDanger = false, isAbout = false)
+        drawSettingsRow(batch, sprites, spec, reducedMotionRowRect, "Reduced Motion", reducedMotionLabel, hasLeadingIcon = true, isDanger = false, isAbout = false)
+        drawSettingsRow(batch, sprites, spec, resetScoresRowRect, "Reset High Scores", "CLEAR", hasLeadingIcon = false, isDanger = true, isAbout = false)
+        drawSettingsRow(batch, sprites, spec, aboutRowRect, "About Galaxy Swarm", cachedVersionShort, hasLeadingIcon = true, isDanger = false, isAbout = true)
         GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, spec.DONE_TEXT, cx, subCloseRect.y + subCloseRect.h * 0.5f, SwarmUiTypography.PRIMARY_CTA, GameUiPalette.BG_CANVAS)
         batch.end()
+    }
+
+    private fun drawSettingsRow(
+        batch: SpriteBatch,
+        sprites: SwarmSprites,
+        spec: SwarmUiLayout.Settings,
+        r: HitRect,
+        label: String,
+        value: String,
+        hasLeadingIcon: Boolean,
+        isDanger: Boolean,
+        isAbout: Boolean,
+    ) {
+        val valColor = when {
+            isDanger -> GameUiPalette.ACCENT_DANGER
+            value == "OFF" || value == "Off" -> GameUiPalette.TEXT_SECONDARY
+            else -> GameUiPalette.ACCENT_PRIMARY
+        }
+        val labelX = r.x + if (hasLeadingIcon) spec.ROW_LABEL_WITH_ICON_X else spec.ROW_INSET_X
+        val valueRightX = r.x + r.w - if (isAbout) spec.ROW_VALUE_WITH_CHEVRON_INSET_X else spec.ROW_INSET_X
+        GameUiPrimitives.drawLeftText(batch, sprites.font, layout, label, labelX, r.y + r.h * 0.5f, SwarmUiTypography.ROW_LABEL, GameUiPalette.TEXT_PRIMARY)
+        GameUiPrimitives.drawRightText(batch, sprites.font, layout, value, valueRightX, r.y + r.h * 0.5f, SwarmUiTypography.ROW_LABEL, valColor)
     }
 
     private fun renderConfirmResetModal(
@@ -1029,7 +1134,7 @@ class SwarmHudAndModals(
             batch,
             sprites.font,
             layout,
-            "Version ${buildInfo.versionName} (${buildInfo.versionCode})",
+            cachedVersionFull,
             cx,
             spec.VERSION_Y,
             SwarmUiTypography.SUBTITLE,
@@ -1048,5 +1153,14 @@ class SwarmHudAndModals(
         val backIx = iconCenterXForLabelButton(sprites, spec.BACK_TEXT, subCloseRect, SwarmUiTypography.PRIMARY_CTA, iconW = 18f, gap = 8f)
         SwarmUiIcons.drawBackArrowIcon(shapes, backIx, spec.backBtn.centerY, GameUiPalette.BG_CANVAS, scale = 0.82f)
         shapes.end()
+    }
+
+    private companion object {
+        val COLOR_EXTRA_DIM = Color(0.48f, 0.56f, 0.72f, 1f)
+        val COLOR_SHOP_AFFORDABLE = Color(0.11f, 0.18f, 0.30f, 1f)
+        val COLOR_SHOP_LOCKED = Color(0.08f, 0.11f, 0.19f, 0.85f)
+        val EXTRA_LETTER_STRINGS = arrayOf("E", "X", "T", "R", "A")
+        val LIVES_SHORT_LABELS = arrayOf("x0", "x1", "x2", "x3", "x4", "x5")
+        val LIVES_CLASSIC_LABELS = arrayOf("LIVES x0", "LIVES x1", "LIVES x2", "LIVES x3", "LIVES x4", "LIVES x5")
     }
 }

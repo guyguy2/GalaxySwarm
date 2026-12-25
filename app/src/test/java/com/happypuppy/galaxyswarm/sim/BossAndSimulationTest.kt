@@ -93,6 +93,69 @@ class BossAndSimulationTest {
     }
 
     @Test
+    fun highRefreshRateFramesPreserveDragDeltaAndNovaTapUntilSubstep() {
+        val engine = SwarmEngine(seed = 60L)
+        engine.launchSortie()
+        engine.sim.player.x = 270f
+        engine.sim.player.novaBombs = 2
+
+        // Frame 1 at 120 Hz: accumulator < FIXED_STEP (0 substeps)
+        engine.update(1f / 120f, SimInput(dragDeltaX = 3.5f, triggerNova = true))
+        // Frame 2 at 120 Hz: accumulator >= FIXED_STEP (1 substep executes)
+        engine.update(1f / 120f, SimInput())
+
+        assertEquals(273.5f, engine.sim.player.x, 0.01f)
+        assertEquals(1, engine.sim.player.novaBombs)
+    }
+
+    @Test
+    fun novaSmartBombDestroysFullHealthTwoHpCommanders() {
+        val sim = SwarmSimulation(seed = 61L)
+        sim.startNewRun(GameMode.DELUXE, startWave = 1)
+        sim.player.novaBombs = 1
+
+        val commander = sim.enemies.first { it.type == EnemyType.COMMANDER }
+        commander.state = EnemyState.FORMATION
+        commander.hp = 2
+        commander.alive = true
+
+        assertTrue(sim.triggerNovaBomb())
+        assertFalse("Full-health 2-HP Commander must be destroyed by Nova Smart Bomb", commander.alive)
+        assertEquals(0, sim.player.novaBombs)
+    }
+
+    @Test
+    fun tallViewportExtendsShotDespawnAndBossSpawnAboveVisibleTop() {
+        val sim = SwarmSimulation(seed = 62L)
+        sim.visibleTopY = 1100f
+        sim.hudCeilingY = 964f
+        sim.startNewRun(GameMode.DELUXE, startWave = 4)
+
+        val boss = sim.boss!!
+        assertTrue("Boss spawn y (${boss.y}) must be above visibleTopY (1100f)", boss.y > 1100f)
+
+        // Player shot at y = 930f (above 16:9 HUD_BOTTOM_Y=892, but below 20:9 hudCeilingY=964) must stay alive
+        sim.playerShots.add(PlayerShot(1, 1, 270f, 930f, 0f, 100f, 10, false, 0f))
+        sim.step(SimInput(), SwarmConstants.FIXED_STEP)
+        assertEquals("Shot below 20:9 HUD ceiling must not despawn in mid-air", 1, sim.playerShots.size)
+    }
+
+    @Test
+    fun fillHudSnapshotMatchesBuildHudSnapshotWithoutReplacingContainer() {
+        val engine = SwarmEngine(seed = 63L)
+        engine.launchSortie(startWave = 4)
+        engine.sim.player.credits = 500
+        engine.sim.setPhaseDirect(GamePhase.SHOP)
+
+        val scratch = HudSnapshot()
+        val first = engine.fillSnapshot(scratch)
+        val second = engine.fillSnapshot(scratch)
+        assertTrue("fillSnapshot must mutate and return the same scratch instance", first === scratch && second === scratch)
+        assertTrue("Cached shop offers list should be reused when unchanged", first.shopOffers === second.shopOffers)
+        assertEquals(engine.snapshot(), scratch)
+    }
+
+    @Test
     fun saveCodecRoundTripsAndRecoversSafelyFromCorruption() {
         val original = SavedState(
             highScoreDeluxe = 42_500,

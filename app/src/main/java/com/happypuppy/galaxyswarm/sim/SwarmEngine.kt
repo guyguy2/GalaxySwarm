@@ -10,6 +10,9 @@ class SwarmEngine(
 ) {
     val sim = SwarmSimulation(seed)
     private var accumulator: Float = 0f
+    private var bufferedDragDeltaX: Float = 0f
+    private var bufferedTriggerNova: Boolean = false
+    private val substepInput = SimInput()
 
     var selectedMode: GameMode = GameMode.DELUXE
     var settings: SwarmSettings = SwarmSettings()
@@ -44,11 +47,13 @@ class SwarmEngine(
 
     fun launchSortie(startWave: Int = 1) {
         accumulator = 0f
+        clearLatchedInput()
         sim.startNewRun(selectedMode, startWave)
     }
 
     fun pauseGame() {
         if (sim.phase == GamePhase.PLAYING) {
+            clearLatchedInput()
             sim.setPhaseDirect(GamePhase.PAUSED)
         }
     }
@@ -61,6 +66,7 @@ class SwarmEngine(
 
     fun returnToTitle() {
         accumulator = 0f
+        clearLatchedInput()
         sim.setPhaseDirect(GamePhase.READY)
     }
 
@@ -73,22 +79,25 @@ class SwarmEngine(
         val dt = rawDt.coerceIn(0f, SwarmConstants.MAX_FRAME_DT)
         if (sim.phase != GamePhase.PLAYING) {
             accumulator = 0f
+            clearLatchedInput()
             return
         }
 
+        bufferedDragDeltaX += input.dragDeltaX
+        if (input.triggerNova) bufferedTriggerNova = true
+
         accumulator += dt
         var substeps = 0
-        var firstSubstep = true
         while (accumulator >= SwarmConstants.FIXED_STEP && substeps < SwarmConstants.MAX_SUBSTEPS) {
-            val stepInput = if (firstSubstep) {
-                input
-            } else {
-                input.copy(dragDeltaX = 0f, triggerNova = false)
-            }
-            sim.step(stepInput, SwarmConstants.FIXED_STEP)
+            substepInput.dragDeltaX = bufferedDragDeltaX
+            substepInput.moveDir = input.moveDir
+            substepInput.firing = input.firing
+            substepInput.triggerNova = bufferedTriggerNova
+            clearLatchedInput()
+
+            sim.step(substepInput, SwarmConstants.FIXED_STEP)
             accumulator -= SwarmConstants.FIXED_STEP
             substeps++
-            firstSubstep = false
         }
         if (substeps >= SwarmConstants.MAX_SUBSTEPS) {
             accumulator = 0f
@@ -101,5 +110,12 @@ class SwarmEngine(
         sim.pendingEvents.clear()
     }
 
+    fun fillSnapshot(out: HudSnapshot): HudSnapshot = sim.fillHudSnapshot(out)
+
     fun snapshot(): HudSnapshot = sim.buildHudSnapshot()
+
+    private fun clearLatchedInput() {
+        bufferedDragDeltaX = 0f
+        bufferedTriggerNova = false
+    }
 }

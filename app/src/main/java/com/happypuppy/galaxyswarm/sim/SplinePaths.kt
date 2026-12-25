@@ -87,11 +87,18 @@ object SplinePaths {
         )
     }
 
-    fun evaluateEntryPosition(squadIndex: Int, t: Float, targetX: Float, targetY: Float): Pair<Vec2, Float> {
+    fun evaluateEntryPosition(
+        squadIndex: Int,
+        t: Float,
+        targetX: Float,
+        targetY: Float,
+        spawnTopY: Float = SwarmConstants.WORLD_H,
+    ): Pair<Vec2, Float> {
         val u = t.coerceIn(0f, 1f)
+        val topEdge = maxOf(SwarmConstants.WORLD_H, spawnTopY)
         val bezier = when (squadIndex % 5) {
             0 -> CubicBezier(
-                p0 = Vec2(SwarmConstants.WORLD_W * 0.5f - 70f, SwarmConstants.WORLD_H + 40f),
+                p0 = Vec2(SwarmConstants.WORLD_W * 0.5f - 70f, topEdge + 40f),
                 p1 = Vec2(90f, 640f),
                 p2 = Vec2(420f, 470f),
                 p3 = Vec2(targetX, targetY),
@@ -109,13 +116,13 @@ object SplinePaths {
                 p3 = Vec2(targetX, targetY),
             )
             3 -> CubicBezier(
-                p0 = Vec2(SwarmConstants.WORLD_W * 0.5f + 70f, SwarmConstants.WORLD_H + 40f),
+                p0 = Vec2(SwarmConstants.WORLD_W * 0.5f + 70f, topEdge + 40f),
                 p1 = Vec2(450f, 640f),
                 p2 = Vec2(120f, 470f),
                 p3 = Vec2(targetX, targetY),
             )
             else -> CubicBezier(
-                p0 = Vec2(SwarmConstants.WORLD_W * 0.5f, SwarmConstants.WORLD_H + 50f),
+                p0 = Vec2(SwarmConstants.WORLD_W * 0.5f, topEdge + 50f),
                 p1 = Vec2(60f, 540f),
                 p2 = Vec2(480f, 540f),
                 p3 = Vec2(targetX, targetY),
@@ -124,8 +131,13 @@ object SplinePaths {
         return bezier.eval(u) to bezier.tangentAngleDeg(u)
     }
 
-    fun evaluateChallengePosition(squadIndex: Int, t: Float): Pair<Vec2, Float> {
+    fun evaluateChallengePosition(
+        squadIndex: Int,
+        t: Float,
+        spawnTopY: Float = SwarmConstants.WORLD_H,
+    ): Pair<Vec2, Float> {
         val u = t.coerceIn(0f, 1f)
+        val topEdge = maxOf(SwarmConstants.WORLD_H, spawnTopY)
         val bezier = when (squadIndex % 5) {
             0 -> CubicBezier(
                 p0 = Vec2(-36f, 540f),
@@ -140,10 +152,10 @@ object SplinePaths {
                 p3 = Vec2(-40f, 640f),
             )
             2 -> CubicBezier(
-                p0 = Vec2(110f, SwarmConstants.WORLD_H + 36f),
+                p0 = Vec2(110f, topEdge + 36f),
                 p1 = Vec2(70f, 360f),
                 p2 = Vec2(470f, 360f),
-                p3 = Vec2(430f, SwarmConstants.WORLD_H + 40f),
+                p3 = Vec2(430f, topEdge + 40f),
             )
             3 -> CubicBezier(
                 p0 = Vec2(-36f, 760f),
@@ -152,7 +164,7 @@ object SplinePaths {
                 p3 = Vec2(SwarmConstants.WORLD_W + 40f, 760f),
             )
             else -> CubicBezier(
-                p0 = Vec2(270f, SwarmConstants.WORLD_H + 40f),
+                p0 = Vec2(270f, topEdge + 40f),
                 p1 = Vec2(40f, 520f),
                 p2 = Vec2(500f, 440f),
                 p3 = Vec2(270f, -45f),

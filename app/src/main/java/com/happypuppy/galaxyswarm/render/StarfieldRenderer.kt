@@ -33,7 +33,7 @@ class StarfieldRenderer {
             Color(1.0f, 0.85f, 0.55f, 1f),
             Color(0.75f, 0.82f, 1.0f, 1f),
         )
-        stars = Array(96) { idx ->
+        stars = Array(128) { idx ->
             val layer = idx % 3
             val speed = when (layer) {
                 0 -> 26f
@@ -51,8 +51,8 @@ class StarfieldRenderer {
                 else -> 0.90f
             }
             Star(
-                x = rng.nextRange(0f, SwarmConstants.WORLD_W),
-                y = rng.nextRange(0f, 1240f),
+                x = rng.nextRange(-240f, SwarmConstants.WORLD_W + 240f),
+                y = rng.nextRange(-160f, 1280f),
                 speed = speed,
                 size = size,
                 baseAlpha = alpha,
@@ -62,13 +62,23 @@ class StarfieldRenderer {
         }
     }
 
-    fun update(dt: Float, speedMultiplier: Float, reducedMotion: Boolean) {
+    fun update(
+        dt: Float,
+        speedMultiplier: Float,
+        reducedMotion: Boolean,
+        minY: Float = -8f,
+        maxY: Float = 1240f,
+    ) {
+        val wrapBottom = minY - 8f
+        val wrapTop = maxY + 8f
         val effDt = if (reducedMotion) dt * 0.25f else dt * speedMultiplier
         for (i in stars.indices) {
             val s = stars[i]
             s.y -= s.speed * effDt
-            if (s.y < -8f) {
-                s.y = 1240f
+            if (s.y < wrapBottom) {
+                s.y = wrapTop
+            } else if (s.y > wrapTop + 40f) {
+                s.y = wrapTop
             }
         }
     }

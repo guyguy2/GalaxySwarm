@@ -226,4 +226,61 @@ class FighterAndTractorBeamTest {
         assertTrue(sim.player.alive)
         assertTrue(sim.player.respawnInvulnTimer > 0.5f)
     }
+
+    @Test
+    fun waveAdvanceWaitsForRogueDescendingCapturedShipToExit() {
+        val sim = SwarmSimulation(seed = 13L)
+        sim.startNewRun(GameMode.CLASSIC, startWave = 1)
+        sim.player.x = 60f
+        val cmd = sim.enemies.first { it.type == EnemyType.COMMANDER }
+        for (e in sim.enemies) {
+            if (e.id != cmd.id) e.alive = false
+        }
+        cmd.state = EnemyState.FORMATION
+        cmd.x = 270f
+        cmd.y = 820f
+        cmd.hp = 1
+
+        sim.captured.state = CapturedShipState.DOCKED_ABOVE_COMMANDER
+        sim.captured.commanderId = cmd.id
+        sim.captured.x = cmd.x
+        sim.captured.y = cmd.y + 34f
+
+        // Kill parked captor as the last enemy
+        cmd.alive = false
+        sim.tractorBeam.onCaptorDestroyed(cmd, sim.captured, sim.pendingEvents)
+        assertEquals(CapturedShipState.ROGUE_DESCENDING, sim.captured.state)
+
+        // Step 1.5s (> 0.85s normal wave advance delay): rogue ship is still descending so wave must NOT advance yet
+        for (tick in 0 until 90) {
+            sim.step(SimInput(), SwarmConstants.FIXED_STEP)
+        }
+        assertEquals(1, sim.waveNumber)
+        assertEquals(CapturedShipState.ROGUE_DESCENDING, sim.captured.state)
+
+        // Step until rogue finishes exiting + wave advances to wave 2
+        for (tick in 0 until 320) {
+            sim.step(SimInput(), SwarmConstants.FIXED_STEP)
+            if (sim.waveNumber == 2) break
+        }
+        assertEquals(2, sim.waveNumber)
+    }
+
+    @Test
+    fun beginWaveNormalizesDockedCapturedShipOnWarpToNonStandardWave() {
+        val sim = SwarmSimulation(seed = 14L)
+        sim.startNewRun(GameMode.DELUXE, startWave = 5)
+        val cmd = sim.enemies.first { it.type == EnemyType.COMMANDER }
+        sim.captured.state = CapturedShipState.DOCKED_ABOVE_COMMANDER
+        sim.captured.commanderId = cmd.id
+        sim.captured.x = cmd.x
+        sim.captured.y = cmd.y + 34f
+
+        // Warp to wave 8 (BOSS wave)
+        sim.beginWave(8)
+
+        assertEquals(CapturedShipState.NONE, sim.captured.state)
+        assertEquals(-1, sim.captured.commanderId)
+        assertTrue(sim.captured.pendingRejoinNextWave)
+    }
 }

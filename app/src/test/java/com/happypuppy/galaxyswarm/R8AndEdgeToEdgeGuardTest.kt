@@ -68,4 +68,36 @@ class R8AndEdgeToEdgeGuardTest {
             !stylesV35Xml.contains("android:navigationBarColor"),
         )
     }
+
+    @Test
+    fun manifestDeclaresGameCategoryAndSmallestScreenSizeConfigChange() {
+        val manifestFile = File(resolveAppDir(), "src/main/AndroidManifest.xml")
+        assertTrue("AndroidManifest.xml must exist", manifestFile.exists())
+        val xml = manifestFile.readText()
+
+        assertTrue(
+            "AndroidManifest.xml must set android:appCategory=\"game\" for Android 16 large-screen orientation compliance",
+            xml.contains("android:appCategory=\"game\""),
+        )
+        assertTrue(
+            "AndroidLauncher android:configChanges must include smallestScreenSize to retain run state on fold/resize",
+            xml.contains("smallestScreenSize"),
+        )
+    }
+
+    @Test
+    fun androidLauncherCachesSystemReducedMotionAndReadsWindowInsets() {
+        val launcherFile = File(resolveAppDir(), "src/main/java/com/happypuppy/galaxyswarm/AndroidLauncher.kt")
+        assertTrue("AndroidLauncher.kt must exist", launcherFile.exists())
+        val src = launcherFile.readText()
+
+        assertTrue(
+            "AndroidLauncher must cache systemReducedMotion instead of calling Settings.Global per frame",
+            src.contains("cachedSystemReducedMotion") && !src.contains("systemReducedMotionProvider = ::readSystemReducedMotion"),
+        )
+        assertTrue(
+            "AndroidLauncher must observe WindowInsets for display cutout / system bars safe-area propagation",
+            src.contains("setOnApplyWindowInsetsListener") && src.contains("displayCutout"),
+        )
+    }
 }

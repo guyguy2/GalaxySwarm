@@ -36,7 +36,7 @@ class TractorBeamSystem {
             CapturedShipState.NONE -> Unit
             CapturedShipState.BEING_PULLED -> {
                 captured.stateTimer += dt
-                val captor = enemies.firstOrNull { it.id == captured.commanderId && it.alive }
+                val captor = findAliveEnemy(enemies, captured.commanderId)
                 if (captor == null) {
                     captured.state = CapturedShipState.RESCUE_DESCENDING
                     captured.stateTimer = 0f
@@ -58,10 +58,15 @@ class TractorBeamSystem {
                 }
             }
             CapturedShipState.DOCKED_ABOVE_COMMANDER -> {
-                val captor = enemies.firstOrNull { it.id == captured.commanderId && it.alive }
+                val captor = findAliveEnemy(enemies, captured.commanderId)
                 if (captor != null) {
                     captured.x = captor.x
                     captured.y = captor.y + 34f
+                } else {
+                    captured.state = CapturedShipState.NONE
+                    captured.commanderId = -1
+                    captured.stateTimer = 0f
+                    captured.pendingRejoinNextWave = true
                 }
             }
             CapturedShipState.RESCUE_DESCENDING -> {
@@ -114,7 +119,7 @@ class TractorBeamSystem {
 
         // 3. Step active tractor Commander
         if (activeCommanderId != -1) {
-            val cmd = enemies.firstOrNull { it.id == activeCommanderId && it.alive }
+            val cmd = findAliveEnemy(enemies, activeCommanderId)
             if (cmd == null) {
                 stopBeamAudioIfNeeded(events)
                 activeCommanderId = -1
@@ -262,6 +267,14 @@ class TractorBeamSystem {
             beamSoundActive = true
             events.add(SimEvent.TractorBeamStart)
         }
+    }
+
+    private fun findAliveEnemy(enemies: List<EnemyUnit>, id: Int): EnemyUnit? {
+        for (i in enemies.indices) {
+            val e = enemies[i]
+            if (e.id == id && e.alive) return e
+        }
+        return null
     }
 
     private fun pickEligibleCommander(enemies: List<EnemyUnit>): EnemyUnit? {

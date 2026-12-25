@@ -20,10 +20,10 @@ import com.happypuppy.galaxyswarm.sim.SwarmSimulation
 import com.happypuppy.galaxyswarm.ui.GameUiPalette
 import com.happypuppy.galaxyswarm.ui.GameUiPrimitives
 import com.happypuppy.galaxyswarm.ui.HitRect
+import com.happypuppy.galaxyswarm.ui.ReducedMotionVisuals
 import com.happypuppy.galaxyswarm.ui.SwarmUiIcons
+import com.happypuppy.galaxyswarm.ui.SwarmUiLayout
 import com.happypuppy.galaxyswarm.ui.SwarmUiTypography
-import kotlin.math.abs
-import kotlin.math.sin
 
 /**
  * Strict painter's-order 60 FPS gameplay renderer with zero per-frame allocations.
@@ -36,6 +36,14 @@ class SwarmRenderer {
     val rightBtnRect = HitRect(118f, 18f, 88f, 76f)
     val fireBtnRect = HitRect(426f, 16f, 92f, 84f)
     val novaBtnRect = HitRect(442f, 114f, 80f, 64f)
+
+    private var cachedDeckBottomY = Float.NaN
+    private var cachedDeckBottomInsetU = Float.NaN
+    private var cachedDeckLeftX = Float.NaN
+    private var cachedDeckWorldW = Float.NaN
+    private var cachedDeckLeftInsetU = Float.NaN
+    private var cachedDeckRightInsetU = Float.NaN
+    private var deckHintY = 62f
 
     fun render(
         batch: SpriteBatch,
@@ -50,8 +58,40 @@ class SwarmRenderer {
         worldW: Float,
         worldH: Float,
         systemReducedMotion: Boolean,
+        bottomInsetU: Float = 0f,
+        leftInsetU: Float = 0f,
+        rightInsetU: Float = 0f,
+        bossBarY: Float = SwarmConstants.HUD_BOTTOM_Y - 24f,
     ) {
         val reducedMotion = settings.reducedMotion || systemReducedMotion
+
+        if (bottomY != cachedDeckBottomY ||
+            bottomInsetU != cachedDeckBottomInsetU ||
+            leftX != cachedDeckLeftX ||
+            worldW != cachedDeckWorldW ||
+            leftInsetU != cachedDeckLeftInsetU ||
+            rightInsetU != cachedDeckRightInsetU
+        ) {
+            cachedDeckBottomY = bottomY
+            cachedDeckBottomInsetU = bottomInsetU
+            cachedDeckLeftX = leftX
+            cachedDeckWorldW = worldW
+            cachedDeckLeftInsetU = leftInsetU
+            cachedDeckRightInsetU = rightInsetU
+            val deck = SwarmUiLayout.deckControls(
+                bottomY = bottomY,
+                bottomInsetU = bottomInsetU,
+                leftX = leftX,
+                worldW = worldW,
+                leftInsetU = leftInsetU,
+                rightInsetU = rightInsetU,
+            )
+            leftBtnRect.set(deck.leftBtn)
+            rightBtnRect.set(deck.rightBtn)
+            fireBtnRect.set(deck.fireBtn)
+            novaBtnRect.set(deck.novaBtn)
+            deckHintY = deck.hintY
+        }
 
         // Pass 1: Cover-aspect sector backdrop
         batch.begin()
@@ -77,7 +117,7 @@ class SwarmRenderer {
         for (i in sim.enemies.indices) {
             val e = sim.enemies[i]
             if (e.alive && e.state == EnemyState.TRACTOR_BEAMING) {
-                val pulse = 0.70f + 0.30f * sin(elapsed * 16f)
+                val pulse = ReducedMotionVisuals.tractorBeamPulse(elapsed, reducedMotion)
                 val activeBeam = e.tractorTimer >= SwarmConstants.TRACTOR_BEAM_TELEGRAPH_S
                 val alpha = if (activeBeam) 0.28f * pulse else 0.12f * pulse
                 shapes.setColor(0.13f, 0.83f, 0.93f, alpha)
@@ -97,7 +137,7 @@ class SwarmRenderer {
                     e.x + 10f,
                     e.y - 18f,
                 )
-                if (activeBeam) {
+                if (activeBeam && !reducedMotion) {
                     val bandY = SwarmConstants.TRACTOR_BEAM_STOP_Y -
                         ((elapsed * 180f) % (SwarmConstants.TRACTOR_BEAM_STOP_Y - SwarmConstants.TRACTOR_BEAM_BOTTOM_Y))
                     shapes.setColor(0.85f, 0.98f, 1.0f, 0.45f)
@@ -110,7 +150,7 @@ class SwarmRenderer {
         val boss = sim.boss
         if (boss != null && boss.alive) {
             if (boss.beamTelegraphTimer > 0f) {
-                val warnAlpha = 0.22f + 0.15f * sin(elapsed * 22f)
+                val warnAlpha = ReducedMotionVisuals.bossBeamWarnAlpha(elapsed, reducedMotion)
                 shapes.setColor(0.98f, 0.44f, 0.52f, warnAlpha)
                 shapes.rect(boss.beamX - 28f, 124f, 56f, boss.y - 124f)
             } else if (boss.beamActiveTimer > 0f) {
@@ -133,9 +173,9 @@ class SwarmRenderer {
             shapes.rect(leftX, SwarmConstants.DECK_TOP_Y, worldW, 2f)
 
             if (settings.controlLayout == ControlLayout.BUTTONS) {
-                GameUiPrimitives.drawRoundedRectFilled(shapes, leftBtnRect.x, leftBtnRect.y, leftBtnRect.w, leftBtnRect.h, 12f, Color(0.094f, 0.133f, 0.239f, 0.86f))
-                GameUiPrimitives.drawRoundedRectFilled(shapes, rightBtnRect.x, rightBtnRect.y, rightBtnRect.w, rightBtnRect.h, 12f, Color(0.094f, 0.133f, 0.239f, 0.86f))
-                GameUiPrimitives.drawRoundedRectFilled(shapes, fireBtnRect.x, fireBtnRect.y, fireBtnRect.w, fireBtnRect.h, 18f, Color(0.13f, 0.83f, 0.93f, 0.24f))
+                GameUiPrimitives.drawRoundedRectFilled(shapes, leftBtnRect.x, leftBtnRect.y, leftBtnRect.w, leftBtnRect.h, 12f, COLOR_DECK_BTN)
+                GameUiPrimitives.drawRoundedRectFilled(shapes, rightBtnRect.x, rightBtnRect.y, rightBtnRect.w, rightBtnRect.h, 12f, COLOR_DECK_BTN)
+                GameUiPrimitives.drawRoundedRectFilled(shapes, fireBtnRect.x, fireBtnRect.y, fireBtnRect.w, fireBtnRect.h, 18f, COLOR_FIRE_BTN)
                 SwarmUiIcons.drawLeftArrowIcon(shapes, leftBtnRect.x + leftBtnRect.w * 0.5f, leftBtnRect.y + leftBtnRect.h * 0.5f, GameUiPalette.TEXT_PRIMARY, scale = 1.45f)
                 SwarmUiIcons.drawRightArrowIcon(shapes, rightBtnRect.x + rightBtnRect.w * 0.5f, rightBtnRect.y + rightBtnRect.h * 0.5f, GameUiPalette.TEXT_PRIMARY, scale = 1.45f)
                 SwarmUiIcons.drawFireReticleIcon(shapes, fireBtnRect.x + fireBtnRect.w * 0.5f, fireBtnRect.y + fireBtnRect.h * 0.5f, GameUiPalette.ACCENT_PRIMARY, GameUiPalette.ACCENT_WARN, scale = 1.32f)
@@ -149,7 +189,7 @@ class SwarmRenderer {
                     novaBtnRect.w,
                     novaBtnRect.h,
                     14f,
-                    Color(0.96f, 0.62f, 0.04f, 0.88f),
+                    COLOR_NOVA_BTN,
                 )
                 SwarmUiIcons.drawNovaStarburstIcon(
                     shapes,
@@ -185,7 +225,7 @@ class SwarmRenderer {
         for (i in sim.drops.indices) {
             val d = sim.drops[i]
             if (!d.alive) continue
-            drawDrop(batch, sprites, d, elapsed)
+            drawDrop(batch, sprites, d, elapsed, reducedMotion)
         }
 
         // Enemies
@@ -193,7 +233,7 @@ class SwarmRenderer {
         for (i in sim.enemies.indices) {
             val e = sim.enemies[i]
             if (!e.alive || e.state == EnemyState.QUEUED) continue
-            drawEnemy(batch, sprites, e, flapFrame)
+            drawEnemy(batch, sprites, e, flapFrame, reducedMotion)
         }
 
         // Boss & Wing Pods
@@ -224,33 +264,32 @@ class SwarmRenderer {
             val tex = sprites.shipCaptured
             val h = 52f
             val w = h * (tex.width.toFloat() / tex.height.toFloat())
-            val spinDeg = if (sim.captured.state == CapturedShipState.BEING_PULLED ||
+            val isTransit = sim.captured.state == CapturedShipState.BEING_PULLED ||
                 sim.captured.state == CapturedShipState.RESCUE_DESCENDING
-            ) {
-                elapsed * 540f
-            } else {
-                0f
-            }
+            val spinDeg = ReducedMotionVisuals.capturedShipSpinDeg(isTransit, elapsed, reducedMotion)
             drawCenteredRotated(batch, tex, sim.captured.x, sim.captured.y, w, h, spinDeg)
         }
 
         // Player Starfighter (single or Dual Fighter) + Energy Shield
         if (sim.player.alive) {
-            val blinkHidden = sim.player.respawnInvulnTimer > 0f && ((elapsed * 16f).toInt() % 2 == 0)
+            val blinkHidden = ReducedMotionVisuals.shouldHideRespawnShip(sim.player.respawnInvulnTimer, elapsed, reducedMotion)
             if (!blinkHidden) {
-                val shipTex = if (((elapsed * 14f).toInt() % 2) == 0) sprites.shipPlayer1 else sprites.shipPlayer2
+                val shipAlpha = ReducedMotionVisuals.respawnShipAlpha(sim.player.respawnInvulnTimer, reducedMotion)
+                val shipTex = if (reducedMotion || ((elapsed * 14f).toInt() % 2) == 0) sprites.shipPlayer1 else sprites.shipPlayer2
                 val sh = 58f
                 val sw = sh * (shipTex.width.toFloat() / shipTex.height.toFloat())
+                batch.setColor(1f, 1f, 1f, shipAlpha)
                 if (sim.player.isDualFighter) {
                     batch.draw(shipTex, sim.player.x - SwarmConstants.DUAL_HULL_HALF_SPAN - sw * 0.5f, sim.player.y - sh * 0.5f, sw, sh)
                     batch.draw(shipTex, sim.player.x + SwarmConstants.DUAL_HULL_HALF_SPAN - sw * 0.5f, sim.player.y - sh * 0.5f, sw, sh)
                 } else {
                     batch.draw(shipTex, sim.player.x - sw * 0.5f, sim.player.y - sh * 0.5f, sw, sh)
                 }
+                batch.setColor(1f, 1f, 1f, 1f)
 
                 if (sim.player.shieldCharges > 0) {
                     val shieldSize = if (sim.player.isDualFighter) 96f else 78f
-                    batch.setColor(1f, 1f, 1f, 0.72f + 0.18f * sin(elapsed * 8f))
+                    batch.setColor(1f, 1f, 1f, ReducedMotionVisuals.shieldAlpha(elapsed, reducedMotion))
                     batch.draw(sprites.shieldHex, sim.player.x - shieldSize * 0.5f, sim.player.y - shieldSize * 0.5f, shieldSize, shieldSize)
                     batch.setColor(1f, 1f, 1f, 1f)
                 }
@@ -309,18 +348,19 @@ class SwarmRenderer {
                     layout,
                     if (sim.player.mirrorJamTimer > 0f) "MIRROR JAM ACTIVE - CONTROLS INVERTED" else "SLIDE THUMB HERE TO STEER",
                     SwarmConstants.WORLD_W * 0.5f,
-                    62f,
+                    deckHintY,
                     scale = SwarmUiTypography.DECK_HINT,
                     color = if (sim.player.mirrorJamTimer > 0f) GameUiPalette.ACCENT_DANGER else GameUiPalette.TEXT_SECONDARY,
                 )
             }
 
             if (sim.mode == GameMode.DELUXE && sim.player.novaBombs > 0) {
+                val countIdx = sim.player.novaBombs.coerceIn(0, NOVA_COUNT_LABELS.lastIndex)
                 GameUiPrimitives.drawCenteredText(
                     batch,
                     sprites.font,
                     layout,
-                    "x${sim.player.novaBombs}",
+                    NOVA_COUNT_LABELS[countIdx],
                     novaBtnRect.x + 56f,
                     novaBtnRect.y + novaBtnRect.h * 0.5f,
                     scale = SwarmUiTypography.ROW_LABEL,
@@ -346,12 +386,11 @@ class SwarmRenderer {
             if (boss != null && boss.alive) {
                 val barW = 280f
                 val barX = SwarmConstants.WORLD_W * 0.5f - barW * 0.5f
-                val barY = SwarmConstants.HUD_BOTTOM_Y - 24f
                 shapes.color = GameUiPalette.SURFACE_ELEVATED
-                shapes.rect(barX, barY, barW, 10f)
+                shapes.rect(barX, bossBarY, barW, 10f)
                 val frac = (boss.hp.toFloat() / boss.maxHp.coerceAtLeast(1)).coerceIn(0f, 1f)
                 shapes.color = if (boss.barrierActive) GameUiPalette.ACCENT_PRIMARY else GameUiPalette.ACCENT_DANGER
-                shapes.rect(barX, barY, barW * frac, 10f)
+                shapes.rect(barX, bossBarY, barW * frac, 10f)
             }
             if (!reducedMotion && sim.novaFlashTimer > 0f) {
                 val flashAlpha = (sim.novaFlashTimer / 0.28f) * 0.55f
@@ -367,6 +406,7 @@ class SwarmRenderer {
         sprites: SwarmSprites,
         e: EnemyUnit,
         flapFrame: Boolean,
+        reducedMotion: Boolean,
     ) {
         val tex = when (e.type) {
             EnemyType.DRONE -> if (flapFrame) sprites.enemyDrone1 else sprites.enemyDrone2
@@ -386,7 +426,7 @@ class SwarmRenderer {
             EnemyType.DRONE -> 40f
         }
         val targetW = targetH * (tex.width.toFloat() / tex.height.toFloat())
-        val morphFlash = e.morphTelegraphTimer > 0f && ((e.morphTelegraphTimer * 24f).toInt() % 2 == 0)
+        val morphFlash = ReducedMotionVisuals.isMorphFlashActive(e.morphTelegraphTimer, reducedMotion)
         if (e.hitFlashTimer > 0f || morphFlash) {
             batch.setColor(1f, 0.95f, 0.45f, 1f)
         } else {
@@ -407,6 +447,7 @@ class SwarmRenderer {
         sprites: SwarmSprites,
         d: DropEntity,
         elapsed: Float,
+        reducedMotion: Boolean,
     ) {
         val tex = when (d.type) {
             DropType.CREDIT_50, DropType.CREDIT_100, DropType.CREDIT_250 -> sprites.dropCredit
@@ -420,13 +461,13 @@ class SwarmRenderer {
         }
         val h = 34f
         val w = h * (tex.width.toFloat() / tex.height.toFloat())
-        val bob = sin(elapsed * 6f + d.id) * 1.5f
+        val bob = ReducedMotionVisuals.dropBobOffset(elapsed, d.id, reducedMotion)
         batch.setColor(1f, if (d.hitFlashTimer > 0f) 0.5f else 1f, if (d.hitFlashTimer > 0f) 0.5f else 1f, 1f)
         batch.draw(tex, d.x - w * 0.5f, d.y + bob - h * 0.5f, w, h)
         batch.setColor(1f, 1f, 1f, 1f)
 
         if (d.type == DropType.EXTRA_LETTER) {
-            val ch = "EXTRA"[d.letterIndex.coerceIn(0, 4)].toString()
+            val ch = EXTRA_LETTER_STRINGS[d.letterIndex.coerceIn(0, 4)]
             GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, ch, d.x, d.y + bob, 0.38f, GameUiPalette.TEXT_PRIMARY)
         }
     }
@@ -458,5 +499,13 @@ class SwarmRenderer {
             false,
             false,
         )
+    }
+
+    private companion object {
+        val COLOR_DECK_BTN = Color(0.094f, 0.133f, 0.239f, 0.86f)
+        val COLOR_FIRE_BTN = Color(0.13f, 0.83f, 0.93f, 0.24f)
+        val COLOR_NOVA_BTN = Color(0.96f, 0.62f, 0.04f, 0.88f)
+        val NOVA_COUNT_LABELS = arrayOf("x0", "x1", "x2", "x3")
+        val EXTRA_LETTER_STRINGS = arrayOf("E", "X", "T", "R", "A")
     }
 }

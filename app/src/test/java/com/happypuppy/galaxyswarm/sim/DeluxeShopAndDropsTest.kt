@@ -105,6 +105,19 @@ class DeluxeShopAndDropsTest {
     }
 
     @Test
+    fun warpCapsuleWithTrailingDropsDoesNotThrowIndexOutOfBounds() {
+        val sim = SwarmSimulation(seed = 34L)
+        sim.startNewRun(GameMode.DELUXE, startWave = 5)
+        sim.drops.add(DropEntity(780, DropType.WARP_CAPSULE, x = sim.player.x, y = sim.player.y))
+        sim.drops.add(DropEntity(781, DropType.CREDIT_50, x = sim.player.x, y = sim.player.y))
+
+        sim.step(SimInput(), SwarmConstants.FIXED_STEP)
+
+        assertEquals(8, sim.waveNumber)
+        assertTrue(sim.score >= 2_500)
+    }
+
+    @Test
     fun classicModeNeverRollsDeluxeDrops() {
         val rng = SplitMix64(44L)
         val player = PlayerState()

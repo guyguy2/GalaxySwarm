@@ -15,10 +15,16 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.badlogic.gdx.backends.android.AndroidApplication
 import com.badlogic.gdx.backends.android.AndroidApplicationConfiguration
 import com.happypuppy.galaxyswarm.ui.AppBuildInfo
+import com.happypuppy.galaxyswarm.ui.SafeAreaInsetsPx
 
 class AndroidLauncher : AndroidApplication() {
     @Volatile
     private var firstFrameRendered: Boolean = false
+
+    @Volatile
+    private var cachedSystemReducedMotion: Boolean = false
+
+    private val safeAreaInsetsPx = SafeAreaInsetsPx()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
@@ -27,6 +33,7 @@ class AndroidLauncher : AndroidApplication() {
             !firstFrameRendered && (SystemClock.uptimeMillis() - splashStartMs) < SPLASH_MAX_HOLD_MS
         }
         super.onCreate(savedInstanceState)
+        refreshSystemReducedMotion()
         configureEdgeToEdgeSystemBars()
         val config = AndroidApplicationConfiguration().apply {
             useAccelerometer = false
@@ -36,18 +43,68 @@ class AndroidLauncher : AndroidApplication() {
         initialize(
             GalaxySwarmGdxGame(
                 buildInfo = readBuildInfo(),
+                safeAreaInsetsPx = safeAreaInsetsPx,
                 onOpenPrivacyPolicy = { openExternalUrl(GalaxySwarmGdxGame.PRIVACY_POLICY_URL) },
                 onRateApp = { openPlayStore() },
                 onFirstFrameRendered = { firstFrameRendered = true },
             ),
             config,
         )
+        attachWindowInsetsObserver()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshSystemReducedMotion()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
+            refreshSystemReducedMotion()
             configureEdgeToEdgeSystemBars()
+            window.decorView.requestApplyInsets()
+        }
+    }
+
+    private fun attachWindowInsetsObserver() {
+        val decor = window.decorView
+        decor.setOnApplyWindowInsetsListener { view, insets ->
+            updateSafeInsets(insets)
+            view.onApplyWindowInsets(insets)
+        }
+        decor.rootWindowInsets?.let(::updateSafeInsets)
+        decor.requestApplyInsets()
+    }
+
+    private fun updateSafeInsets(insets: WindowInsets) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val cutout = insets.getInsets(WindowInsets.Type.displayCutout())
+            val visibleBars = insets.getInsets(WindowInsets.Type.systemBars())
+            val gestures = insets.getInsets(WindowInsets.Type.mandatorySystemGestures())
+            safeAreaInsetsPx.set(
+                topPx = maxOf(cutout.top, visibleBars.top),
+                bottomPx = maxOf(cutout.bottom, visibleBars.bottom, gestures.bottom),
+                leftPx = maxOf(cutout.left, visibleBars.left),
+                rightPx = maxOf(cutout.right, visibleBars.right),
+            )
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val cutout = insets.displayCutout
+            @Suppress("DEPRECATION")
+            safeAreaInsetsPx.set(
+                topPx = maxOf(cutout?.safeInsetTop ?: 0, insets.systemWindowInsetTop),
+                bottomPx = maxOf(cutout?.safeInsetBottom ?: 0, insets.systemWindowInsetBottom),
+                leftPx = maxOf(cutout?.safeInsetLeft ?: 0, insets.systemWindowInsetLeft),
+                rightPx = maxOf(cutout?.safeInsetRight ?: 0, insets.systemWindowInsetRight),
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            safeAreaInsetsPx.set(
+                topPx = insets.systemWindowInsetTop,
+                bottomPx = insets.systemWindowInsetBottom,
+                leftPx = insets.systemWindowInsetLeft,
+                rightPx = insets.systemWindowInsetRight,
+            )
         }
     }
 
@@ -122,9 +179,13 @@ class AndroidLauncher : AndroidApplication() {
         return AppBuildInfo(
             versionName = vName,
             versionCode = vCode,
-            systemReducedMotion = readSystemReducedMotion(),
-            systemReducedMotionProvider = ::readSystemReducedMotion,
+            systemReducedMotion = cachedSystemReducedMotion,
+            systemReducedMotionProvider = { cachedSystemReducedMotion },
         )
+    }
+
+    private fun refreshSystemReducedMotion() {
+        cachedSystemReducedMotion = readSystemReducedMotion()
     }
 
     private fun readSystemReducedMotion(): Boolean {

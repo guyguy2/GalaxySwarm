@@ -1,6 +1,7 @@
 package com.happypuppy.galaxyswarm.ui
 
 import com.happypuppy.galaxyswarm.sim.SwarmConstants
+import kotlin.math.sin
 
 /**
  * Pure-Kotlin typography scale tokens for Galaxy Swarm (`540x960` portrait, `arcade_ui.fnt` 36px atlas).
@@ -50,7 +51,9 @@ object SwarmUiTypography {
     const val HUD_BUFF = 0.40f
     const val NOVA_BUTTON = 0.40f
 
-    const val MIN_TOUCH_TARGET = 48f
+    // 64u guarantees >= 48.7dp physical touch targets on 411dp portrait phones (Pixel_10).
+    const val MIN_TOUCH_TARGET = 64f
+    const val MIN_CONTROL_GAP = 11f
 }
 
 /** Pure-Kotlin axis-aligned rectangle in Y-up world coordinates (`540x960`). */
@@ -72,6 +75,42 @@ data class HowToPlayLine(
     val y: Float,
 )
 
+/**
+ * Thread-safe mutable pixel safe-area inset holder (UI thread writer, GL thread reader, zero alloc).
+ */
+class SafeAreaInsetsPx {
+    @Volatile var top: Int = 0
+    @Volatile var bottom: Int = 0
+    @Volatile var left: Int = 0
+    @Volatile var right: Int = 0
+
+    fun set(topPx: Int, bottomPx: Int, leftPx: Int, rightPx: Int) {
+        top = topPx.coerceAtLeast(0)
+        bottom = bottomPx.coerceAtLeast(0)
+        left = leftPx.coerceAtLeast(0)
+        right = rightPx.coerceAtLeast(0)
+    }
+}
+
+data class ViewportCameraFrame(
+    val baseCamX: Float,
+    val baseCamY: Float,
+    val leftX: Float,
+    val bottomY: Float,
+    val rightX: Float,
+    val topY: Float,
+    val safeTopY: Float,
+    val safeBottomY: Float,
+)
+
+data class DeckControlSpec(
+    val leftBtn: UiRect,
+    val rightBtn: UiRect,
+    val fireBtn: UiRect,
+    val novaBtn: UiRect,
+    val hintY: Float,
+)
+
 data class TopHudSpec(
     val barY: Float,
     val barH: Float,
@@ -84,29 +123,184 @@ data class TopHudSpec(
     val extraStartX: Float,
     val extraStepX: Float,
     val buffY: Float,
+    val bossBarY: Float,
 )
 
 /**
- * Pure-Kotlin geometry and copy specs for every modal and HUD bar in Galaxy Swarm.
- * Shared directly by SwarmHudAndModals and JVM glyph-fit tests.
+ * Pure-Kotlin locale-independent ASCII digit formatter for `arcade_ui.fnt` (ASCII 32..126).
+ * Prevents Arabic/Persian/Nepali default locales from emitting unsupported non-ASCII digits.
+ */
+object AsciiScoreFormatter {
+    fun formatPaddedInto(value: Int, digits: Int, out: CharArray, offset: Int = 0) {
+        var n = value.coerceAtLeast(0)
+        for (i in digits - 1 downTo 0) {
+            out[offset + i] = ('0'.code + (n % 10)).toChar()
+            n /= 10
+        }
+    }
+
+    fun format7(value: Int): String {
+        val buf = CharArray(7)
+        formatPaddedInto(value, 7, buf, 0)
+        return String(buf)
+    }
+
+    fun formatHi7(value: Int): String {
+        val buf = CharArray(10)
+        buf[0] = 'H'
+        buf[1] = 'I'
+        buf[2] = ' '
+        formatPaddedInto(value, 7, buf, 3)
+        return String(buf)
+    }
+}
+
+/**
+ * Pure-Kotlin visual modulation helpers ensuring Reduced Motion eliminates all high-frequency
+ * strobes, flashing telegraphs, oscillations, and spins.
+ */
+object ReducedMotionVisuals {
+    fun shouldHideRespawnShip(respawnInvulnTimer: Float, elapsed: Float, reducedMotion: Boolean): Boolean =
+        !reducedMotion && respawnInvulnTimer > 0f && ((elapsed * 16f).toInt() % 2 == 0)
+
+    fun respawnShipAlpha(respawnInvulnTimer: Float, reducedMotion: Boolean): Float =
+        if (reducedMotion && respawnInvulnTimer > 0f) 0.55f else 1f
+
+    fun isMorphFlashActive(morphTelegraphTimer: Float, reducedMotion: Boolean): Boolean =
+        when {
+            morphTelegraphTimer <= 0f -> false
+            reducedMotion -> true
+            else -> ((morphTelegraphTimer * 24f).toInt() % 2 == 0)
+        }
+
+    fun tractorBeamPulse(elapsed: Float, reducedMotion: Boolean): Float =
+        if (reducedMotion) 0.85f else (0.70f + 0.30f * sin(elapsed * 16f))
+
+    fun bossBeamWarnAlpha(elapsed: Float, reducedMotion: Boolean): Float =
+        if (reducedMotion) 0.28f else (0.22f + 0.15f * sin(elapsed * 22f))
+
+    fun shieldAlpha(elapsed: Float, reducedMotion: Boolean): Float =
+        if (reducedMotion) 0.80f else (0.72f + 0.18f * sin(elapsed * 8f))
+
+    fun capturedShipSpinDeg(isTransit: Boolean, elapsed: Float, reducedMotion: Boolean): Float =
+        if (!reducedMotion && isTransit) elapsed * 540f else 0f
+
+    fun dropBobOffset(elapsed: Float, dropId: Int, reducedMotion: Boolean): Float =
+        if (reducedMotion) 0f else sin(elapsed * 6f + dropId) * 1.5f
+
+    fun reducedMotionSettingLabel(userEnabled: Boolean, systemEnabled: Boolean): String =
+        when {
+            systemEnabled -> "ON (SYS)"
+            userEnabled -> "ON"
+            else -> "OFF"
+        }
+}
+
+/**
+ * Pure-Kotlin geometry and copy specs for every modal, viewport frame, deck control, and HUD bar
+ * in Galaxy Swarm. Shared directly by SwarmHudAndModals, SwarmRenderer, and JVM layout tests.
  */
 object SwarmUiLayout {
-    fun topHud(topY: Float): TopHudSpec {
-        val barH = 74f
-        val barY = (topY - barH - 8f).coerceAtLeast(SwarmConstants.HUD_BOTTOM_Y)
-        val pauseBtn = UiRect(SwarmConstants.WORLD_W - 68f, barY + 10f, 52f, 52f)
+    fun viewportCameraFrame(
+        worldW: Float,
+        worldH: Float,
+        topInsetU: Float = 0f,
+        bottomInsetU: Float = 0f,
+    ): ViewportCameraFrame {
+        // Center horizontally on the 540u logical playfield so wide/tablet screens never pin left.
+        val baseCamX = SwarmConstants.WORLD_W * 0.5f
+        val leftX = baseCamX - worldW * 0.5f
+        val rightX = baseCamX + worldW * 0.5f
+
+        val baseCamY = if (worldH <= SwarmConstants.WORLD_H + 0.01f) {
+            SwarmConstants.WORLD_H * 0.5f
+        } else {
+            val centeredY = SwarmConstants.WORLD_H * 0.5f + (topInsetU - bottomInsetU) * 0.5f
+            val minCamY = SwarmConstants.WORLD_H - worldH * 0.5f
+            val maxCamY = worldH * 0.5f
+            centeredY.coerceIn(minCamY, maxCamY)
+        }
+        val bottomY = baseCamY - worldH * 0.5f
+        val topY = baseCamY + worldH * 0.5f
+        return ViewportCameraFrame(
+            baseCamX = baseCamX,
+            baseCamY = baseCamY,
+            leftX = leftX,
+            bottomY = bottomY,
+            rightX = rightX,
+            topY = topY,
+            safeTopY = topY - topInsetU,
+            safeBottomY = bottomY + bottomInsetU,
+        )
+    }
+
+    fun deckControls(
+        bottomY: Float = 0f,
+        bottomInsetU: Float = 0f,
+        leftX: Float = 0f,
+        worldW: Float = SwarmConstants.WORLD_W,
+        leftInsetU: Float = 0f,
+        rightInsetU: Float = 0f,
+    ): DeckControlSpec {
+        val safeBottomY = bottomY + bottomInsetU
+        val btnY = maxOf(18f, safeBottomY + 12f).coerceAtMost(SwarmConstants.DECK_TOP_Y - 82f)
+        val fireBtnY = (btnY - 2f).coerceAtLeast(safeBottomY + 10f).coerceAtMost(SwarmConstants.DECK_TOP_Y - 86f)
+        val contentLeft = leftX + leftInsetU
+        val contentRight = leftX + worldW - rightInsetU
+
+        val leftBtn = UiRect(contentLeft + 18f, btnY, 88f, 76f)
+        val rightBtn = UiRect(contentLeft + 118f, btnY, 88f, 76f)
+        val fireBtn = UiRect(contentRight - 114f, fireBtnY, 92f, 84f)
+        val novaBtn = UiRect(contentRight - 98f, maxOf(114f, fireBtn.top + 14f), 80f, 64f)
+        val hintY = ((safeBottomY + SwarmConstants.DECK_TOP_Y) * 0.5f)
+            .coerceIn(safeBottomY + 24f, 68f)
+
+        return DeckControlSpec(
+            leftBtn = leftBtn,
+            rightBtn = rightBtn,
+            fireBtn = fireBtn,
+            novaBtn = novaBtn,
+            hintY = hintY,
+        )
+    }
+
+    fun topHud(
+        topY: Float,
+        leftX: Float = 0f,
+        worldW: Float = SwarmConstants.WORLD_W,
+        topInsetU: Float = 0f,
+        leftInsetU: Float = 0f,
+        rightInsetU: Float = 0f,
+    ): TopHudSpec {
+        val barH = 76f
+        val safeTopY = topY - topInsetU
+        val barY = if (topInsetU > 0f) {
+            (safeTopY - barH).coerceAtLeast(852f)
+        } else {
+            (safeTopY - barH).coerceAtLeast(884f)
+        }
+        val contentLeft = leftX + leftInsetU
+        val contentRight = leftX + worldW - rightInsetU
+        val contentW = (contentRight - contentLeft).coerceAtLeast(SwarmConstants.WORLD_W)
+        val pauseBtn = UiRect(contentRight - 72f, barY + 6f, 64f, 64f)
+        val hudLeftX = contentLeft + 16f
+        val hudRightX = pauseBtn.x - 12f
+        val hudCenterX = contentLeft + contentW * 0.415f
+        val extraStartX = hudRightX - 116f
+
         return TopHudSpec(
             barY = barY,
             barH = barH,
             pauseBtn = pauseBtn,
-            row1Y = barY + 52f,
+            row1Y = barY + 54f,
             row2Y = barY + 24f,
-            leftX = 16f,
-            centerX = 224f,
-            rightX = 456f,
-            extraStartX = 340f,
+            leftX = hudLeftX,
+            centerX = hudCenterX,
+            rightX = hudRightX,
+            extraStartX = extraStartX,
             extraStepX = 18f,
             buffY = barY - 14f,
+            bossBarY = barY - 36f,
         )
     }
 
@@ -120,30 +314,30 @@ object SwarmUiLayout {
     }
 
     object Title {
-        val card = UiRect(30f, 148f, 480f, 684f)
+        val card = UiRect(30f, 134f, 480f, 706f)
         const val PAD = 20f
         const val GAP = 12f
         val innerW = card.w - PAD * 2f
         val halfW = (innerW - GAP) * 0.5f
 
-        val deluxeCard = UiRect(card.x + PAD, 464f, halfW, 116f)
-        val classicCard = UiRect(card.x + PAD + halfW + GAP, 464f, halfW, 116f)
-        val launchBtn = UiRect(card.x + PAD, 300f, innerW, 62f)
-        val settingsBtn = UiRect(card.x + PAD, 224f, halfW, 58f)
-        val howToPlayBtn = UiRect(card.x + PAD + halfW + GAP, 224f, halfW, 58f)
+        val deluxeCard = UiRect(card.x + PAD, 480f, halfW, 116f)
+        val classicCard = UiRect(card.x + PAD + halfW + GAP, 480f, halfW, 116f)
+        val launchBtn = UiRect(card.x + PAD, 314f, innerW, 64f)
+        val settingsBtn = UiRect(card.x + PAD, 236f, halfW, 64f)
+        val howToPlayBtn = UiRect(card.x + PAD + halfW + GAP, 236f, halfW, 64f)
 
         const val SHIP_SIZE = 64f
-        const val SHIP_Y = 724f
-        const val TITLE_Y = 668f
-        const val SUBTITLE_Y = 620f
+        const val SHIP_Y = 740f
+        const val TITLE_Y = 684f
+        const val SUBTITLE_Y = 636f
 
         const val MODE_TITLE_OFFSET_Y = 88f
         const val MODE_SUB_OFFSET_Y = 56f
         const val MODE_HI_OFFSET_Y = 24f
 
-        const val HINT_LINE_1_Y = 430f
-        const val HINT_LINE_2_Y = 398f
-        const val FOOTER_Y = 186f
+        const val HINT_LINE_1_Y = 448f
+        const val HINT_LINE_2_Y = 416f
+        const val FOOTER_Y = 178f
 
         const val TITLE_TEXT = "GALAXY SWARM"
         const val SUBTITLE_TEXT = "16-BIT ARCADE SPACE SHOOTER"
@@ -166,59 +360,59 @@ object SwarmUiLayout {
     }
 
     object HowToPlay {
-        val card = UiRect(28f, 112f, 484f, 736f)
+        val card = UiRect(28f, 102f, 484f, 756f)
         const val PAD = 22f
-        val closeBtn = UiRect(card.right - 60f, card.top - 68f, 48f, 48f)
-        val backBtn = UiRect(card.x + PAD, card.y + 24f, card.w - PAD * 2f, 58f)
-        const val TITLE_Y = 804f
+        val closeBtn = UiRect(card.right - 76f, card.top - 76f, 64f, 64f)
+        val backBtn = UiRect(card.x + PAD, card.y + 24f, card.w - PAD * 2f, 64f)
+        const val TITLE_Y = 814f
         const val TITLE_TEXT = "HOW TO PLAY"
         const val BACK_TEXT = "BACK"
         val textLeftX = card.x + PAD
 
         val lines = listOf(
-            HowToPlayLine("1. SLIDE & BLAST", true, 738f),
-            HowToPlayLine("Slide thumb in the lower deck to steer.", false, 704f),
-            HowToPlayLine("Switch to Arcade Buttons in Settings.", false, 672f),
-            HowToPlayLine("2. DUAL FIGHTER RESCUE", true, 624f),
-            HowToPlayLine("Let a Scarab Commander beam your ship,", false, 590f),
-            HowToPlayLine("then shoot it while DIVING to dock Twins!", false, 558f),
-            HowToPlayLine("3. ESCORT COMBOS", true, 510f),
-            HowToPlayLine("Blast a diving Commander with 2 Mantis", false, 476f),
-            HowToPlayLine("Escorts for a 1,600 pt formation bonus.", false, 444f),
-            HowToPlayLine("4. DELUXE DROPS & SHOP", true, 396f),
-            HowToPlayLine("Collect Credits and E-X-T-R-A (5 = 1UP).", false, 362f),
-            HowToPlayLine("Upgrade at the Outpost Shop every 4 waves.", false, 330f),
-            HowToPlayLine("5. CURSED SKULL", true, 282f),
-            HowToPlayLine("Dodge it or shoot it 3x for a jackpot!", false, 248f),
+            HowToPlayLine("1. SLIDE & BLAST", true, 748f),
+            HowToPlayLine("Slide thumb in the lower deck to steer.", false, 714f),
+            HowToPlayLine("Switch to Arcade Buttons in Settings.", false, 682f),
+            HowToPlayLine("2. DUAL FIGHTER RESCUE", true, 634f),
+            HowToPlayLine("Let a Scarab Commander beam your ship,", false, 600f),
+            HowToPlayLine("then shoot it while DIVING to dock Twins!", false, 568f),
+            HowToPlayLine("3. ESCORT COMBOS", true, 520f),
+            HowToPlayLine("Blast a diving Commander with 2 Mantis", false, 486f),
+            HowToPlayLine("Escorts for a 1,600 pt formation bonus.", false, 454f),
+            HowToPlayLine("4. DELUXE DROPS & SHOP", true, 406f),
+            HowToPlayLine("Collect Credits and E-X-T-R-A (5 = 1UP).", false, 372f),
+            HowToPlayLine("Upgrade at the Outpost Shop every 4 waves.", false, 340f),
+            HowToPlayLine("5. CURSED SKULL", true, 292f),
+            HowToPlayLine("Dodge it or shoot it 3x for a jackpot!", false, 258f),
         )
     }
 
     object Shop {
-        val card = UiRect(30f, 96f, 480f, 768f)
+        val card = UiRect(30f, 104f, 480f, 768f)
         const val PAD = 20f
         const val ITEM_INSET_X = 14f
         val innerW = card.w - PAD * 2f
 
         const val TITLE_TEXT = "SPACE OUTPOST SHOP"
         const val NEXT_TEXT = "NEXT SECTOR"
-        const val TITLE_Y = 824f
-        const val CREDITS_Y = 778f
+        const val TITLE_Y = 834f
+        const val CREDITS_Y = 790f
 
-        const val ITEM_HEIGHT = 78f
+        const val ITEM_HEIGHT = 76f
         const val ITEM_STEP = 88f
-        const val ITEM_START_Y = 668f
-        const val ITEM_TITLE_OFFSET_Y = 54f
+        const val ITEM_START_Y = 684f
+        const val ITEM_TITLE_OFFSET_Y = 52f
         const val ITEM_SUB_OFFSET_Y = 22f
-        const val ITEM_PRICE_OFFSET_Y = 39f
+        const val ITEM_PRICE_OFFSET_Y = 38f
 
         val itemRects = List(6) { i ->
             UiRect(card.x + PAD, ITEM_START_Y - i * ITEM_STEP, innerW, ITEM_HEIGHT)
         }
-        val nextBtn = UiRect(card.x + PAD, 132f, innerW, 60f)
+        val nextBtn = UiRect(card.x + PAD, 134f, innerW, 64f)
     }
 
     object Pause {
-        val card = UiRect(46f, 278f, 448f, 394f)
+        val card = UiRect(46f, 282f, 448f, 408f)
         const val PAD = 24f
         val btnW = card.w - PAD * 2f
 
@@ -227,15 +421,15 @@ object SwarmUiLayout {
         const val SETTINGS_TEXT = "SETTINGS"
         const val MENU_TEXT = "MAIN MENU"
 
-        const val TITLE_Y = 620f
-        const val SUBTITLE_Y = 562f
-        val resumeBtn = UiRect(card.x + PAD, 452f, btnW, 60f)
-        val settingsBtn = UiRect(card.x + PAD, 378f, btnW, 58f)
-        val menuBtn = UiRect(card.x + PAD, 304f, btnW, 58f)
+        const val TITLE_Y = 636f
+        const val SUBTITLE_Y = 580f
+        val resumeBtn = UiRect(card.x + PAD, 464f, btnW, 64f)
+        val settingsBtn = UiRect(card.x + PAD, 386f, btnW, 64f)
+        val menuBtn = UiRect(card.x + PAD, 308f, btnW, 64f)
     }
 
     object Summary {
-        val card = UiRect(40f, 298f, 460f, 350f)
+        val card = UiRect(40f, 294f, 460f, 358f)
         const val PAD = 24f
         val btnW = card.w - PAD * 2f
 
@@ -243,28 +437,28 @@ object SwarmUiLayout {
         const val CHALLENGE_TITLE = "CHALLENGING STAGE"
         const val CONTINUE_TEXT = "CONTINUE"
 
-        const val TITLE_Y = 594f
-        const val LINE_1_Y = 512f
-        const val LINE_2_Y = 456f
-        val continueBtn = UiRect(card.x + PAD, 326f, btnW, 60f)
+        const val TITLE_Y = 598f
+        const val LINE_1_Y = 516f
+        const val LINE_2_Y = 460f
+        val continueBtn = UiRect(card.x + PAD, 322f, btnW, 64f)
     }
 
     object SectorClear {
-        val card = UiRect(46f, 294f, 448f, 368f)
+        val card = UiRect(46f, 290f, 448f, 376f)
         const val PAD = 24f
         val btnW = card.w - PAD * 2f
 
         const val TITLE_TEXT = "SECTOR CLEARED!"
         const val NEXT_TEXT = "NEXT SECTOR"
 
-        const val TITLE_Y = 606f
-        const val SECTOR_Y = 538f
-        const val SCORE_Y = 482f
-        val nextBtn = UiRect(card.x + PAD, 324f, btnW, 60f)
+        const val TITLE_Y = 610f
+        const val SECTOR_Y = 542f
+        const val SCORE_Y = 486f
+        val nextBtn = UiRect(card.x + PAD, 320f, btnW, 64f)
     }
 
     object GameOver {
-        val card = UiRect(44f, 254f, 452f, 458f)
+        val card = UiRect(44f, 246f, 452f, 474f)
         const val PAD = 24f
         val btnW = card.w - PAD * 2f
 
@@ -273,16 +467,16 @@ object SwarmUiLayout {
         const val PLAY_AGAIN_TEXT = "PLAY AGAIN"
         const val MODE_SELECT_TEXT = "MODE SELECT"
 
-        const val TITLE_Y = 656f
-        const val NEW_BEST_Y = 598f
-        const val FINAL_SCORE_Y = 540f
-        const val HIGH_SCORE_Y = 488f
-        val playAgainBtn = UiRect(card.x + PAD, 360f, btnW, 60f)
-        val modeSelectBtn = UiRect(card.x + PAD, 282f, btnW, 58f)
+        const val TITLE_Y = 664f
+        const val NEW_BEST_Y = 606f
+        const val FINAL_SCORE_Y = 548f
+        const val HIGH_SCORE_Y = 496f
+        val playAgainBtn = UiRect(card.x + PAD, 362f, btnW, 64f)
+        val modeSelectBtn = UiRect(card.x + PAD, 282f, btnW, 64f)
     }
 
     object Settings {
-        val card = UiRect(36f, 124f, 468f, 712f)
+        val card = UiRect(36f, 68f, 468f, 804f)
         const val PAD = 20f
         const val ROW_INSET_X = 16f
         const val ROW_ICON_OFFSET_X = 28f
@@ -292,22 +486,22 @@ object SwarmUiLayout {
 
         const val TITLE_TEXT = "SETTINGS"
         const val DONE_TEXT = "DONE"
-        const val TITLE_Y = 786f
+        const val TITLE_Y = 828f
 
-        val closeBtn = UiRect(card.right - 60f, card.top - 74f, 48f, 48f)
+        val closeBtn = UiRect(card.right - 76f, card.top - 76f, 64f, 64f)
 
-        const val ROW_HEIGHT = 56f
-        const val ROW_STEP = 64f
-        const val ROW_START_Y = 678f
+        const val ROW_HEIGHT = 64f
+        const val ROW_STEP = 76f
+        const val ROW_START_Y = 716f
 
         val rowRects = List(8) { i ->
             UiRect(card.x + PAD, ROW_START_Y - i * ROW_STEP, rowW, ROW_HEIGHT)
         }
-        val doneBtn = UiRect(card.x + PAD, 148f, rowW, 58f)
+        val doneBtn = UiRect(card.x + PAD, 96f, rowW, 64f)
     }
 
     object ConfirmReset {
-        val card = UiRect(40f, 304f, 460f, 332f)
+        val card = UiRect(40f, 300f, 460f, 340f)
         const val PAD = 24f
         const val GAP = 14f
         val halfW = (card.w - PAD * 2f - GAP) * 0.5f
@@ -317,18 +511,18 @@ object SwarmUiLayout {
         const val CANCEL_TEXT = "CANCEL"
         const val RESET_TEXT = "RESET"
 
-        const val TITLE_Y = 576f
-        const val BODY_Y = 496f
-        val cancelBtn = UiRect(card.x + PAD, 336f, halfW, 58f)
-        val resetBtn = UiRect(card.x + PAD + halfW + GAP, 336f, halfW, 58f)
+        const val TITLE_Y = 580f
+        const val BODY_Y = 500f
+        val cancelBtn = UiRect(card.x + PAD, 332f, halfW, 64f)
+        val resetBtn = UiRect(card.x + PAD + halfW + GAP, 332f, halfW, 64f)
     }
 
     object About {
-        val card = UiRect(36f, 160f, 468f, 648f)
+        val card = UiRect(36f, 176f, 468f, 670f)
         const val PAD = 24f
         val btnW = card.w - PAD * 2f
 
-        val closeBtn = UiRect(card.right - 60f, card.top - 60f, 48f, 48f)
+        val closeBtn = UiRect(card.right - 76f, card.top - 76f, 64f, 64f)
 
         const val APP_NAME_TEXT = "GALAXY SWARM"
         const val TRUST_TEXT = "Offline - Ad-free - No data collected"
@@ -338,14 +532,14 @@ object SwarmUiLayout {
         const val RATE_TEXT = "RATE ON PLAY"
         const val BACK_TEXT = "BACK"
 
-        val logoRect = UiRect(card.centerX - 60f, 656f, 120f, 120f)
-        const val APP_NAME_Y = 614f
-        const val VERSION_Y = 568f
-        val trustPill = UiRect(card.centerX - 204f, 490f, 408f, 46f)
-        const val BODY_1_Y = 454f
-        const val BODY_2_Y = 414f
-        val privacyBtn = UiRect(card.x + PAD, 322f, btnW, 54f)
-        val rateBtn = UiRect(card.x + PAD, 256f, btnW, 54f)
-        val backBtn = UiRect(card.x + PAD, 184f, btnW, 58f)
+        val logoRect = UiRect(card.centerX - 58f, 704f, 116f, 116f)
+        const val APP_NAME_Y = 664f
+        const val VERSION_Y = 618f
+        val trustPill = UiRect(card.centerX - 204f, 540f, 408f, 46f)
+        const val BODY_1_Y = 504f
+        const val BODY_2_Y = 464f
+        val privacyBtn = UiRect(card.x + PAD, 362f, btnW, 64f)
+        val rateBtn = UiRect(card.x + PAD, 284f, btnW, 64f)
+        val backBtn = UiRect(card.x + PAD, 204f, btnW, 64f)
     }
 }

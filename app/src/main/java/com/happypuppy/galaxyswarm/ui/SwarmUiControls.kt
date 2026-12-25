@@ -13,12 +13,12 @@ data class IconControlSpec(
     val id: String,
     val contentDescription: String,
     val tier: ControlPresentationTier,
-    val minSize: Float = 48f,
+    val minSize: Float = SwarmUiControls.MIN_TOUCH_TARGET,
 )
 
 object SwarmUiControls {
-    const val MIN_TOUCH_TARGET: Float = 48f
-    const val MIN_CONTROL_GAP: Float = 8f
+    const val MIN_TOUCH_TARGET: Float = 64f
+    const val MIN_CONTROL_GAP: Float = 11f
 
     val HUD_PAUSE = IconControlSpec("hud_pause", "Pause game", ControlPresentationTier.ICON_ONLY)
     val DECK_LEFT = IconControlSpec("deck_left", "Steer ship left", ControlPresentationTier.ICON_ONLY)

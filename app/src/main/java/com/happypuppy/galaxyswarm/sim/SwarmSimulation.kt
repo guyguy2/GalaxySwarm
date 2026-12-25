@@ -66,12 +66,16 @@ class SwarmSimulation(
 
     var novaFlashTimer: Float = 0f
     var pendingEvents = mutableListOf<SimEvent>()
+    var visibleTopY: Float = SwarmConstants.WORLD_H
+    var hudCeilingY: Float = SwarmConstants.HUD_BOTTOM_Y
 
     private var entityIdCounter: Int = 1
     private var nextExtraLifeThreshold: Int = SwarmConstants.FIRST_EXTRA_LIFE_SCORE
     private var clearedWaveNumber: Int = 0
     private var waveClearedPendingAdvance: Boolean = false
     private var waveAdvanceDelayTimer: Float = 0f
+    private var cachedShopOffers: List<ShopItemOffer> = emptyList()
+    private var shopOffersDirty: Boolean = true
 
     private fun nextId(): Int = entityIdCounter++
 
@@ -133,17 +137,24 @@ class SwarmSimulation(
         tractorBeam.stopBeamAudioIfNeeded(pendingEvents)
         tractorBeam.resetForWave(firstAttemptSoon = true)
 
+        if (captured.state != CapturedShipState.NONE) {
+            captured.state = CapturedShipState.NONE
+            captured.commanderId = -1
+            captured.stateTimer = 0f
+            captured.pendingRejoinNextWave = true
+        }
+
         bannerText = currentWaveSpec.titleBanner
         bannerTimer = 2.1f
 
         when (currentWaveSpec.kind) {
             WaveKind.STANDARD -> {
-                formationAi.spawnStandardWave(waveNumber, enemies, captured, rng, ::nextId)
+                formationAi.spawnStandardWave(waveNumber, enemies, captured, rng, ::nextId, spawnTopY = visibleTopY)
             }
             WaveKind.CHALLENGE -> {
                 challengeHits = 0
                 challengeTargetsTotal = 40
-                formationAi.spawnChallengeWave(enemies, ::nextId)
+                formationAi.spawnChallengeWave(enemies, ::nextId, spawnTopY = visibleTopY)
                 pendingEvents.add(SimEvent.ChallengeStart)
             }
             WaveKind.METEOR_STORM -> {
@@ -170,7 +181,7 @@ class SwarmSimulation(
             type = spec.sector.bossType,
             name = spec.sector.bossName,
             x = SwarmConstants.WORLD_W * 0.5f,
-            y = SwarmConstants.WORLD_H + 80f,
+            y = maxOf(SwarmConstants.WORLD_H, visibleTopY) + 80f,
             targetY = 740f,
             hp = spec.bossHp,
             maxHp = spec.bossHp,
@@ -215,7 +226,10 @@ class SwarmSimulation(
 
         // Collectible drops
         DeluxeShopAndDrops.updateDrops(drops, player, dt)
-        resolveDropPickups()
+        if (resolveDropPickups()) {
+            updateVfx(dt)
+            return
+        }
 
         // Collisions: player shots vs enemies / bosses / meteors / skulls / captured ship
         resolvePlayerShotCollisions()
@@ -240,6 +254,7 @@ class SwarmSimulation(
             events = pendingEvents,
             nextId = ::nextId,
             dt = dt,
+            spawnTopY = visibleTopY,
         )
 
         val captureGameOver = tractorBeam.update(
@@ -257,9 +272,16 @@ class SwarmSimulation(
             return
         }
 
-        val anyAlive = enemies.any { it.alive }
+        var anyAlive = false
+        for (i in enemies.indices) {
+            if (enemies[i].alive) {
+                anyAlive = true
+                break
+            }
+        }
         val rescueBusy = captured.state == CapturedShipState.RESCUE_DESCENDING ||
-            captured.state == CapturedShipState.BEING_PULLED
+            captured.state == CapturedShipState.BEING_PULLED ||
+            captured.state == CapturedShipState.ROGUE_DESCENDING
         if (!anyAlive && !rescueBusy) {
             if (!waveClearedPendingAdvance) {
                 waveClearedPendingAdvance = true
@@ -274,7 +296,7 @@ class SwarmSimulation(
     }
 
     private fun stepChallengeWave(dt: Float) {
-        val finished = formationAi.updateChallengeEnemies(currentWaveSpec.velocityScale, enemies, dt)
+        val finished = formationAi.updateChallengeEnemies(currentWaveSpec.velocityScale, enemies, dt, spawnTopY = visibleTopY)
         if (finished) {
             val isPerfect = challengeHits >= challengeTargetsTotal
             val bonus = challengeHits * 100 + if (isPerfect) 10_000 else 0
@@ -305,11 +327,12 @@ class SwarmSimulation(
             meteorSpawnCooldown = 0.34f + rng.nextFloat() * 0.24f
         }
 
-        val it = meteors.iterator()
-        while (it.hasNext()) {
-            val m = it.next()
+        var i = meteors.lastIndex
+        while (i >= 0) {
+            val m = meteors[i]
             if (!m.alive) {
-                it.remove()
+                meteors.removeAt(i)
+                i--
                 continue
             }
             if (m.hitFlashTimer > 0f) m.hitFlashTimer = (m.hitFlashTimer - dt).coerceAtLeast(0f)
@@ -317,8 +340,9 @@ class SwarmSimulation(
             m.y += m.vy * dt
             m.rotationDeg = (m.rotationDeg + m.rotSpeedDeg * dt) % 360f
             if (m.y < -60f) {
-                it.remove()
+                meteors.removeAt(i)
             }
+            i--
         }
 
         if (meteorStormTimer <= 0f && meteors.isEmpty()) {
@@ -356,7 +380,7 @@ class SwarmSimulation(
             MeteorEntity(
                 id = nextId(),
                 x = rng.nextRange(42f, SwarmConstants.WORLD_W - 42f),
-                y = SwarmConstants.WORLD_H + 36f,
+                y = maxOf(SwarmConstants.WORLD_H, visibleTopY) + 36f,
                 vx = vx,
                 vy = vy,
                 radius = radius,
@@ -381,6 +405,7 @@ class SwarmSimulation(
                     val creditsReward = if (mode == GameMode.DELUXE) 300 else 0
                     if (creditsReward > 0) player.credits += creditsReward
                     if (DeluxeShopAndDrops.shouldOpenShop(mode, clearedWaveNumber, player.credits)) {
+                        shopOffersDirty = true
                         phase = GamePhase.SHOP
                     } else {
                         phase = GamePhase.SECTOR_CLEAR
@@ -436,7 +461,11 @@ class SwarmSimulation(
                     b.fireTimer = 1.2f
                 }
                 if (b.secondaryTimer <= 0f) {
-                    if (enemies.count { it.alive } < 4) {
+                    var aliveMinions = 0
+                    for (ei in enemies.indices) {
+                        if (enemies[ei].alive) aliveMinions++
+                    }
+                    if (aliveMinions < 4) {
                         for (dx in floatArrayOf(-54f, 54f)) {
                             enemies.add(
                                 EnemyUnit(
@@ -520,6 +549,7 @@ class SwarmSimulation(
                 events = pendingEvents,
                 nextId = ::nextId,
                 dt = dt,
+                spawnTopY = visibleTopY,
             )
         }
     }
@@ -548,48 +578,55 @@ class SwarmSimulation(
     }
 
     private fun updateProjectiles(dt: Float) {
-        val pIt = playerShots.iterator()
-        while (pIt.hasNext()) {
-            val s = pIt.next()
+        val playerShotCeiling = maxOf(SwarmConstants.HUD_BOTTOM_Y, hudCeilingY) + 20f
+        var pi = playerShots.lastIndex
+        while (pi >= 0) {
+            val s = playerShots[pi]
             if (!s.alive) {
-                pIt.remove()
+                playerShots.removeAt(pi)
+                pi--
                 continue
             }
             s.x += s.vx * dt
             s.y += s.vy * dt
-            if (s.y > SwarmConstants.HUD_BOTTOM_Y + 20f || s.x < -20f || s.x > SwarmConstants.WORLD_W + 20f) {
-                pIt.remove()
+            if (s.y > playerShotCeiling || s.x < -20f || s.x > SwarmConstants.WORLD_W + 20f) {
+                playerShots.removeAt(pi)
             }
+            pi--
         }
 
-        val eIt = enemyShots.iterator()
-        while (eIt.hasNext()) {
-            val s = eIt.next()
+        val enemyShotTop = maxOf(SwarmConstants.WORLD_H, visibleTopY) + 30f
+        var ei = enemyShots.lastIndex
+        while (ei >= 0) {
+            val s = enemyShots[ei]
             if (!s.alive) {
-                eIt.remove()
+                enemyShots.removeAt(ei)
+                ei--
                 continue
             }
             s.x += s.vx * dt
             s.y += s.vy * dt
-            if (s.y < -20f || s.y > SwarmConstants.WORLD_H + 30f || s.x < -30f || s.x > SwarmConstants.WORLD_W + 30f) {
-                eIt.remove()
+            if (s.y < -20f || s.y > enemyShotTop || s.x < -30f || s.x > SwarmConstants.WORLD_W + 30f) {
+                enemyShots.removeAt(ei)
             }
+            ei--
         }
     }
 
-    private fun resolveDropPickups() {
-        if (!player.alive) return
+    private fun resolveDropPickups(): Boolean {
+        if (!player.alive) return false
         for (i in drops.indices) {
             val d = drops[i]
             if (!d.alive) continue
             if (fighter.overlapsPlayerHull(player, d.x, d.y, 16f, 16f)) {
                 d.alive = false
-                applyDropPickup(d)
+                if (applyDropPickup(d)) return true
             }
         }
+        return false
     }
 
-    private fun applyDropPickup(d: DropEntity) {
+    private fun applyDropPickup(d: DropEntity): Boolean {
         when (d.type) {
             DropType.CREDIT_50 -> {
                 player.credits += 50
@@ -649,6 +686,7 @@ class SwarmSimulation(
                 pendingEvents.add(SimEvent.PowerupPickup)
                 val targetWave = waveNumber + 3 // skips current + 2 full waves
                 beginWave(targetWave)
+                return true
             }
             DropType.CURSED_SKULL -> {
                 player.mirrorJamTimer = 5.0f
@@ -658,6 +696,7 @@ class SwarmSimulation(
                 pendingEvents.add(SimEvent.ScorePopup(player.x, player.y + 38f, "MIRROR JAM!", true))
             }
         }
+        return false
     }
 
     private fun resolvePlayerShotCollisions() {
@@ -817,7 +856,7 @@ class SwarmSimulation(
     }
 
     private fun damageEnemy(e: EnemyUnit, damage: Int) {
-        val dmgUnits = if (damage >= 10) 1 else 1
+        val dmgUnits = (damage / 10).coerceAtLeast(1)
         e.hp -= dmgUnits
         e.hitFlashTimer = 0.1f
         if (e.hp > 0) {
@@ -1001,6 +1040,7 @@ class SwarmSimulation(
     private fun onWaveCompleted() {
         clearedWaveNumber = waveNumber
         if (DeluxeShopAndDrops.shouldOpenShop(mode, clearedWaveNumber, player.credits)) {
+            shopOffersDirty = true
             phase = GamePhase.SHOP
         } else {
             beginWave(waveNumber + 1)
@@ -1011,6 +1051,7 @@ class SwarmSimulation(
         if (phase != GamePhase.CHALLENGE_SUMMARY) return
         phase = GamePhase.PLAYING
         if (DeluxeShopAndDrops.shouldOpenShop(mode, clearedWaveNumber, player.credits)) {
+            shopOffersDirty = true
             phase = GamePhase.SHOP
         } else {
             beginWave(clearedWaveNumber + 1)
@@ -1027,6 +1068,7 @@ class SwarmSimulation(
         if (phase != GamePhase.SHOP) return false
         val ok = DeluxeShopAndDrops.purchase(itemId, player)
         if (ok) {
+            shopOffersDirty = true
             pendingEvents.add(SimEvent.ShopBuy)
         }
         return ok
@@ -1034,6 +1076,8 @@ class SwarmSimulation(
 
     fun finishShopping() {
         if (phase != GamePhase.SHOP) return
+        cachedShopOffers = emptyList()
+        shopOffersDirty = true
         phase = GamePhase.PLAYING
         beginWave(clearedWaveNumber + 1)
     }
@@ -1041,6 +1085,9 @@ class SwarmSimulation(
     fun setPhaseDirect(newPhase: GamePhase) {
         if (newPhase == GamePhase.PAUSED || newPhase == GamePhase.GAME_OVER || newPhase == GamePhase.READY) {
             tractorBeam.stopBeamAudioIfNeeded(pendingEvents)
+        }
+        if (newPhase == GamePhase.SHOP) {
+            shopOffersDirty = true
         }
         phase = newPhase
     }
@@ -1051,58 +1098,70 @@ class SwarmSimulation(
     }
 
     private fun updateVfx(dt: Float) {
-        val exIt = explosions.iterator()
-        while (exIt.hasNext()) {
-            val ex = exIt.next()
+        var ei = explosions.lastIndex
+        while (ei >= 0) {
+            val ex = explosions[ei]
             ex.age += dt
-            if (ex.age >= ex.duration) exIt.remove()
+            if (ex.age >= ex.duration) explosions.removeAt(ei)
+            ei--
         }
 
-        val ftIt = floatingTexts.iterator()
-        while (ftIt.hasNext()) {
-            val ft = ftIt.next()
+        var fi = floatingTexts.lastIndex
+        while (fi >= 0) {
+            val ft = floatingTexts[fi]
             ft.age += dt
             ft.y += 28f * dt
-            if (ft.age >= ft.duration) ftIt.remove()
+            if (ft.age >= ft.duration) floatingTexts.removeAt(fi)
+            fi--
         }
     }
 
-    fun buildHudSnapshot(): HudSnapshot {
+    fun fillHudSnapshot(out: HudSnapshot): HudSnapshot {
         val b = boss
-        return HudSnapshot(
-            phase = phase,
-            mode = mode,
-            score = score,
-            highScore = currentHighScore(),
-            highScoreDeluxe = highScoreDeluxe,
-            highScoreClassic = highScoreClassic,
-            isNewBest = isNewBest,
-            waveNumber = waveNumber,
-            loopNumber = currentWaveSpec.loopNumber,
-            sectorIndex = currentWaveSpec.sector.index,
-            sectorName = currentWaveSpec.sector.name,
-            waveKind = currentWaveSpec.kind,
-            lives = player.lives,
-            credits = player.credits,
-            extraLettersMask = player.extraLettersMask,
-            weaponLevel = player.weaponLevel,
-            volleyCap = player.effectiveVolleyCap(mode),
-            thrusterTier = player.thrusterTier,
-            shieldCharges = player.shieldCharges,
-            novaBombs = player.novaBombs,
-            isDualFighter = player.isDualFighter,
-            scoreX2Timer = player.scoreX2Timer,
-            rapidBoostTimer = player.rapidBoostTimer,
-            magnetTimer = player.magnetTimer,
-            mirrorJamTimer = player.mirrorJamTimer,
-            bannerText = bannerText,
-            bannerTimer = bannerTimer,
-            bossName = b?.name ?: "",
-            bossHp = b?.hp ?: 0,
-            bossMaxHp = b?.maxHp ?: 0,
-            bossBarrierActive = b?.barrierActive ?: false,
-            challengeSummary = lastChallengeSummary,
-            shopOffers = if (phase == GamePhase.SHOP) DeluxeShopAndDrops.buildShopOffers(player) else emptyList(),
-        )
+        if (phase == GamePhase.SHOP) {
+            if (shopOffersDirty) {
+                cachedShopOffers = DeluxeShopAndDrops.buildShopOffers(player)
+                shopOffersDirty = false
+            }
+        } else if (cachedShopOffers.isNotEmpty()) {
+            cachedShopOffers = emptyList()
+            shopOffersDirty = true
+        }
+        out.phase = phase
+        out.mode = mode
+        out.score = score
+        out.highScore = currentHighScore()
+        out.highScoreDeluxe = highScoreDeluxe
+        out.highScoreClassic = highScoreClassic
+        out.isNewBest = isNewBest
+        out.waveNumber = waveNumber
+        out.loopNumber = currentWaveSpec.loopNumber
+        out.sectorIndex = currentWaveSpec.sector.index
+        out.sectorName = currentWaveSpec.sector.name
+        out.waveKind = currentWaveSpec.kind
+        out.lives = player.lives
+        out.credits = player.credits
+        out.extraLettersMask = player.extraLettersMask
+        out.weaponLevel = player.weaponLevel
+        out.volleyCap = player.effectiveVolleyCap(mode)
+        out.thrusterTier = player.thrusterTier
+        out.shieldCharges = player.shieldCharges
+        out.novaBombs = player.novaBombs
+        out.isDualFighter = player.isDualFighter
+        out.scoreX2Timer = player.scoreX2Timer
+        out.rapidBoostTimer = player.rapidBoostTimer
+        out.magnetTimer = player.magnetTimer
+        out.mirrorJamTimer = player.mirrorJamTimer
+        out.bannerText = bannerText
+        out.bannerTimer = bannerTimer
+        out.bossName = b?.name ?: ""
+        out.bossHp = b?.hp ?: 0
+        out.bossMaxHp = b?.maxHp ?: 0
+        out.bossBarrierActive = b?.barrierActive ?: false
+        out.challengeSummary = lastChallengeSummary
+        out.shopOffers = cachedShopOffers
+        return out
     }
+
+    fun buildHudSnapshot(): HudSnapshot = fillHudSnapshot(HudSnapshot())
 }

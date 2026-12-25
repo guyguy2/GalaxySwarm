@@ -14,14 +14,18 @@ import com.happypuppy.galaxyswarm.render.StarfieldRenderer
 import com.happypuppy.galaxyswarm.render.SwarmRenderer
 import com.happypuppy.galaxyswarm.render.SwarmSprites
 import com.happypuppy.galaxyswarm.sim.GamePhase
+import com.happypuppy.galaxyswarm.sim.HudSnapshot
 import com.happypuppy.galaxyswarm.sim.SimEvent
+import com.happypuppy.galaxyswarm.sim.SimInput
 import com.happypuppy.galaxyswarm.sim.SwarmConstants
 import com.happypuppy.galaxyswarm.sim.SwarmEngine
 import com.happypuppy.galaxyswarm.sim.WaveKind
 import com.happypuppy.galaxyswarm.ui.AppBuildInfo
 import com.happypuppy.galaxyswarm.ui.GameUiPalette
+import com.happypuppy.galaxyswarm.ui.SafeAreaInsetsPx
 import com.happypuppy.galaxyswarm.ui.StartupSplashController
 import com.happypuppy.galaxyswarm.ui.SwarmHudAndModals
+import com.happypuppy.galaxyswarm.ui.SwarmUiLayout
 
 /**
  * Thin libGDX ApplicationAdapter coordinating ExtendViewport(540, 960),
@@ -29,6 +33,7 @@ import com.happypuppy.galaxyswarm.ui.SwarmHudAndModals
  */
 class GalaxySwarmGdxGame(
     private val buildInfo: AppBuildInfo = AppBuildInfo(),
+    private val safeAreaInsetsPx: SafeAreaInsetsPx = SafeAreaInsetsPx(),
     private val onOpenPrivacyPolicy: () -> Unit = {},
     private val onRateApp: () -> Unit = {},
     private val onFirstFrameRendered: () -> Unit = {},
@@ -47,10 +52,22 @@ class GalaxySwarmGdxGame(
     private lateinit var inputController: SwarmInputController
 
     private val frameEvents = mutableListOf<SimEvent>()
+    private val scratchSimInput = SimInput()
+    private val scratchSnapshot = HudSnapshot()
     private var elapsed: Float = 0f
     private var notifiedFirstFrame: Boolean = false
     private var lastSavedDeluxeBest: Int = 0
     private var lastSavedClassicBest: Int = 0
+
+    // Cached viewport frame & top HUD geometry (recomputed only on resize or inset change)
+    private var cachedWorldW: Float = Float.NaN
+    private var cachedWorldH: Float = Float.NaN
+    private var cachedTopInsetU: Float = Float.NaN
+    private var cachedBottomInsetU: Float = Float.NaN
+    private var cachedLeftInsetU: Float = Float.NaN
+    private var cachedRightInsetU: Float = Float.NaN
+    private var cachedFrame = SwarmUiLayout.viewportCameraFrame(SwarmConstants.WORLD_W, SwarmConstants.WORLD_H)
+    private var cachedHudSpec = SwarmUiLayout.topHud(SwarmConstants.WORLD_H)
 
     override fun create() {
         viewport = ExtendViewport(SwarmConstants.WORLD_W, SwarmConstants.WORLD_H)
@@ -83,6 +100,7 @@ class GalaxySwarmGdxGame(
             engine = engine,
             renderer = renderer,
             isModalBlocking = { splash.isActive || ui.isModalBlocking() },
+            hudBarYProvider = { ui.currentHudBarY },
             onTapWorld = { wx, wy ->
                 if (splash.isActive) {
                     if (splash.skip()) {
@@ -107,7 +125,53 @@ class GalaxySwarmGdxGame(
     }
 
     override fun resize(width: Int, height: Int) {
-        viewport.update(width, height, true)
+        viewport.update(width, height, false)
+        syncViewportFrameAndCamera(shakeX = 0f, shakeY = 0f)
+    }
+
+    private fun syncViewportFrameAndCamera(shakeX: Float, shakeY: Float) {
+        val worldW = viewport.worldWidth
+        val worldH = viewport.worldHeight
+        val scaleX = if (viewport.screenWidth > 0) worldW / viewport.screenWidth.toFloat() else 0f
+        val scaleY = if (viewport.screenHeight > 0) worldH / viewport.screenHeight.toFloat() else 0f
+
+        val topInsetU = safeAreaInsetsPx.top * scaleY
+        val bottomInsetU = safeAreaInsetsPx.bottom * scaleY
+        val leftInsetU = safeAreaInsetsPx.left * scaleX
+        val rightInsetU = safeAreaInsetsPx.right * scaleX
+
+        if (worldW != cachedWorldW ||
+            worldH != cachedWorldH ||
+            topInsetU != cachedTopInsetU ||
+            bottomInsetU != cachedBottomInsetU ||
+            leftInsetU != cachedLeftInsetU ||
+            rightInsetU != cachedRightInsetU
+        ) {
+            cachedWorldW = worldW
+            cachedWorldH = worldH
+            cachedTopInsetU = topInsetU
+            cachedBottomInsetU = bottomInsetU
+            cachedLeftInsetU = leftInsetU
+            cachedRightInsetU = rightInsetU
+            cachedFrame = SwarmUiLayout.viewportCameraFrame(
+                worldW = worldW,
+                worldH = worldH,
+                topInsetU = topInsetU,
+                bottomInsetU = bottomInsetU,
+            )
+            cachedHudSpec = SwarmUiLayout.topHud(
+                topY = cachedFrame.topY,
+                leftX = cachedFrame.leftX,
+                worldW = worldW,
+                topInsetU = topInsetU,
+                leftInsetU = leftInsetU,
+                rightInsetU = rightInsetU,
+            )
+        }
+
+        val cam = viewport.camera
+        cam.position.set(cachedFrame.baseCamX + shakeX, cachedFrame.baseCamY + shakeY, 0f)
+        cam.update()
     }
 
     override fun render() {
@@ -125,7 +189,12 @@ class GalaxySwarmGdxGame(
             }
         }
 
-        val simInput = inputController.consumeSimInput()
+        // Refresh viewport & safe-area bounds before stepping simulation so spawn/despawn ceilings stay synced
+        syncViewportFrameAndCamera(shakeX = 0f, shakeY = 0f)
+        engine.sim.visibleTopY = cachedFrame.topY
+        engine.sim.hudCeilingY = cachedHudSpec.barY
+
+        val simInput = inputController.fillSimInput(scratchSimInput)
         engine.update(rawDt, simInput)
 
         frameEvents.clear()
@@ -134,7 +203,7 @@ class GalaxySwarmGdxGame(
             audio.handleEvents(frameEvents, engine.settings, sysReduced)
         }
 
-        val snap = engine.snapshot()
+        val snap = engine.fillSnapshot(scratchSnapshot)
         if (snap.highScoreDeluxe > lastSavedDeluxeBest || snap.highScoreClassic > lastSavedClassicBest) {
             lastSavedDeluxeBest = snap.highScoreDeluxe
             lastSavedClassicBest = snap.highScoreClassic
@@ -149,14 +218,17 @@ class GalaxySwarmGdxGame(
             snap.phase == GamePhase.PLAYING -> 1.15f
             else -> 0.45f
         }
-        starfield.update(dt, starSpeed, effectiveReducedMotion)
+        starfield.update(
+            dt = dt,
+            speedMultiplier = starSpeed,
+            reducedMotion = effectiveReducedMotion,
+            minY = cachedFrame.bottomY,
+            maxY = cachedFrame.topY,
+        )
 
-        // Apply camera trauma shake offset cleanly
+        // Apply camera trauma shake offset cleanly around centered playfield camera
+        syncViewportFrameAndCamera(shakeX = audio.shakeOffsetX, shakeY = audio.shakeOffsetY)
         val cam = viewport.camera
-        val baseCamX = viewport.worldWidth * 0.5f
-        val baseCamY = viewport.worldHeight * 0.5f
-        cam.position.set(baseCamX + audio.shakeOffsetX, baseCamY + audio.shakeOffsetY, 0f)
-        cam.update()
 
         Gdx.gl.glClearColor(GameUiPalette.BG_CANVAS.r, GameUiPalette.BG_CANVAS.g, GameUiPalette.BG_CANVAS.b, 1f)
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT)
@@ -182,6 +254,10 @@ class GalaxySwarmGdxGame(
             worldW = worldW,
             worldH = worldH,
             systemReducedMotion = sysReduced,
+            bottomInsetU = cachedBottomInsetU,
+            leftInsetU = cachedLeftInsetU,
+            rightInsetU = cachedRightInsetU,
+            bossBarY = cachedHudSpec.bossBarY,
         )
 
         ui.render(
@@ -194,6 +270,9 @@ class GalaxySwarmGdxGame(
             bottomY = bottomY,
             worldW = worldW,
             worldH = worldH,
+            topInsetU = cachedTopInsetU,
+            leftInsetU = cachedLeftInsetU,
+            rightInsetU = cachedRightInsetU,
         )
 
         if (!notifiedFirstFrame) {

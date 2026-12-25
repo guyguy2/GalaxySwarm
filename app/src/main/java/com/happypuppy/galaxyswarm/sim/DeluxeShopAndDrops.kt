@@ -176,11 +176,12 @@ object DeluxeShopAndDrops {
         player: PlayerState,
         dt: Float,
     ) {
-        val it = drops.iterator()
-        while (it.hasNext()) {
-            val drop = it.next()
+        var i = drops.lastIndex
+        while (i >= 0) {
+            val drop = drops[i]
             if (!drop.alive) {
-                it.remove()
+                drops.removeAt(i)
+                i--
                 continue
             }
             drop.age += dt
@@ -206,8 +207,9 @@ object DeluxeShopAndDrops {
             drop.x += drop.vx * dt
             drop.y += drop.vy * dt
             if (drop.y < -36f) {
-                it.remove()
+                drops.removeAt(i)
             }
+            i--
         }
     }
 }

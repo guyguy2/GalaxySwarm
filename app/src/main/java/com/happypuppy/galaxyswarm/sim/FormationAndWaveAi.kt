@@ -11,6 +11,7 @@ import kotlin.math.hypot
 class FormationAndWaveAi {
     var diveTimer: Float = 2.6f
     private var nextGroupId: Int = 1
+    private val spawnedMorphs = mutableListOf<EnemyUnit>()
 
     fun spawnStandardWave(
         waveNumber: Int,
@@ -18,6 +19,7 @@ class FormationAndWaveAi {
         captured: CapturedFighter,
         rng: SplitMix64,
         nextId: () -> Int,
+        spawnTopY: Float = SwarmConstants.WORLD_H,
     ) {
         enemies.clear()
         nextGroupId = 1
@@ -37,7 +39,7 @@ class FormationAndWaveAi {
             val canMorph = waveNumber >= 4 && type == EnemyType.DRONE && (slot % 5 == 0)
 
             val target = SplinePaths.formationSlotBasePosition(slot)
-            val (startPos, startAngle) = SplinePaths.evaluateEntryPosition(squad, 0f, target.x, target.y)
+            val (startPos, startAngle) = SplinePaths.evaluateEntryPosition(squad, 0f, target.x, target.y, spawnTopY)
             enemies.add(
                 EnemyUnit(
                     id = nextId(),
@@ -75,6 +77,7 @@ class FormationAndWaveAi {
     fun spawnChallengeWave(
         enemies: MutableList<EnemyUnit>,
         nextId: () -> Int,
+        spawnTopY: Float = SwarmConstants.WORLD_H,
     ) {
         enemies.clear()
         for (i in 0 until 40) {
@@ -86,7 +89,7 @@ class FormationAndWaveAi {
                 else -> EnemyType.DRAGONFLY
             }
             val delay = squad * 2.1f + order * 0.16f
-            val (startPos, startAngle) = SplinePaths.evaluateChallengePosition(squad, 0f)
+            val (startPos, startAngle) = SplinePaths.evaluateChallengePosition(squad, 0f, spawnTopY)
             enemies.add(
                 EnemyUnit(
                     id = nextId(),
@@ -121,6 +124,7 @@ class FormationAndWaveAi {
         events: MutableList<SimEvent>,
         nextId: () -> Int,
         dt: Float,
+        spawnTopY: Float = SwarmConstants.WORLD_H,
     ) {
         var aliveCount = 0
         var enteringOrQueued = 0
@@ -143,7 +147,7 @@ class FormationAndWaveAi {
             }
         }
 
-        val spawnedMorphs = mutableListOf<EnemyUnit>()
+        spawnedMorphs.clear()
         for (i in enemies.indices) {
             val e = enemies[i]
             if (!e.alive) continue
@@ -165,7 +169,7 @@ class FormationAndWaveAi {
                         e.y = target.y
                         e.headingDeg = 180f
                     } else {
-                        val (pos, angle) = SplinePaths.evaluateEntryPosition(e.squadIndex, e.pathProgress, target.x, target.y)
+                        val (pos, angle) = SplinePaths.evaluateEntryPosition(e.squadIndex, e.pathProgress, target.x, target.y, spawnTopY)
                         e.x = pos.x
                         e.y = pos.y
                         e.headingDeg = angle
@@ -213,8 +217,8 @@ class FormationAndWaveAi {
                     }
 
                     if (e.pathProgress >= 1.05f || e.y < -30f) {
-                        // Escaped bottom: wrap cleanly to top and glide back to formation
-                        e.y = SwarmConstants.WORLD_H + 34f
+                        // Escaped bottom: wrap cleanly above visible top and glide back to formation
+                        e.y = maxOf(SwarmConstants.WORLD_H, spawnTopY) + 34f
                         e.state = EnemyState.ENTERING
                         e.pathProgress = 0.65f
                         e.diveShotFired = false
@@ -237,6 +241,7 @@ class FormationAndWaveAi {
         velocityScale: Float,
         enemies: MutableList<EnemyUnit>,
         dt: Float,
+        spawnTopY: Float = SwarmConstants.WORLD_H,
     ): Boolean {
         var anyPendingOrActive = false
         for (i in enemies.indices) {
@@ -258,7 +263,7 @@ class FormationAndWaveAi {
                     if (e.pathProgress >= 1f) {
                         e.alive = false
                     } else {
-                        val (pos, angle) = SplinePaths.evaluateChallengePosition(e.challengeVariant, e.pathProgress)
+                        val (pos, angle) = SplinePaths.evaluateChallengePosition(e.challengeVariant, e.pathProgress, spawnTopY)
                         e.x = pos.x
                         e.y = pos.y
                         e.headingDeg = angle

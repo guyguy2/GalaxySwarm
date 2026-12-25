@@ -25,6 +25,7 @@ class SwarmInputController(
     private val engine: SwarmEngine,
     private val renderer: SwarmRenderer,
     private val isModalBlocking: () -> Boolean,
+    private val hudBarYProvider: () -> Float = { SwarmConstants.HUD_BOTTOM_Y },
     private val onTapWorld: (wx: Float, wy: Float) -> Unit,
     private val onBackPressed: () -> Unit,
 ) : InputAdapter() {
@@ -52,7 +53,7 @@ class SwarmInputController(
         novaQueued = false
     }
 
-    fun consumeSimInput(): SimInput {
+    fun fillSimInput(out: SimInput): SimInput {
         val delta = pendingDragDeltaX
         pendingDragDeltaX = 0f
 
@@ -71,13 +72,14 @@ class SwarmInputController(
             (touchingDrag || engine.sim.phase == GamePhase.PLAYING)
         val firing = firePointerId != -1 || keyFire || autoFiring
 
-        return SimInput(
-            dragDeltaX = delta,
-            moveDir = moveDir,
-            firing = firing,
-            triggerNova = nova,
-        )
+        out.dragDeltaX = delta
+        out.moveDir = moveDir
+        out.firing = firing
+        out.triggerNova = nova
+        return out
     }
+
+    fun consumeSimInput(): SimInput = fillSimInput(SimInput())
 
     override fun touchDown(screenX: Int, screenY: Int, pointer: Int, button: Int): Boolean {
         unproject(screenX, screenY)
@@ -90,7 +92,7 @@ class SwarmInputController(
         }
 
         // Top HUD pause button check passes straight to HUD hit-handler
-        if (wy >= SwarmConstants.HUD_BOTTOM_Y) {
+        if (wy >= hudBarYProvider()) {
             onTapWorld(wx, wy)
             return true
         }
